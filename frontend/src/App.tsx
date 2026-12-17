@@ -68,7 +68,7 @@ function Sidebar() {
 
 function Home() {
   const { data: teams, error } = useLoad(api.teams, [])
-  if (error) return <p className="error-box">Can't reach the backend: {error}. Is it running on port 8080?</p>
+  if (error) return <p className="error-box">Can't reach the backend: {error}. Is it running on port 8090?</p>
   if (!teams) return <p className="loading">Loading…</p>
   const ours = teams.find(t => t.ours)
   return <Navigate to={ours ? `/teams/${ours.id}` : '/teams'} replace />

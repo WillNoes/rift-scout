@@ -33,7 +33,7 @@ cd backend
 mvn spring-boot:run
 ```
 
-You can also open `backend/` in IntelliJ and run `RiftScoutApplication`. The API runs on <http://localhost:8080>.
+You can also open `backend/` in IntelliJ and run `RiftScoutApplication`. The API runs on <http://localhost:8090>.
 
 On the first start, the app creates **"Our team"** with bubbles#ppgeu, noerring#euw, prey#rat, risskovdreng#8240 and aSenseless#EUW (see `config/DataSeeder.java`). Rename the team and set everyone's role on the team's **Players** tab.
 
@@ -59,7 +59,7 @@ cd ../backend && mvn package
 RIOT_API_KEY=RGAPI-... TEAM_PASSWORD=choose-something java -jar target/rift-scout-0.1.0.jar
 ```
 
-Everything is then served on port 8080. **Set `TEAM_PASSWORD` before putting the app on the internet.** With it set, the browser asks for the password (any username works). Put HTTPS in front of it (Caddy or nginx) so the password isn't sent in plain text.
+Everything is then served on port 8090. **Set `TEAM_PASSWORD` before putting the app on the internet.** With it set, the browser asks for the password (any username works). Put HTTPS in front of it (Caddy or nginx) so the password isn't sent in plain text.
 
 The database is the file `backend/data/riftscout.mv.db`. Back up that file to back up everything. For Postgres, see the commented lines in `application.properties`.
 
