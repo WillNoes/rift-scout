@@ -55,7 +55,8 @@ class SyncAndStatsIntegrationTest {
         }
 
         @Override
-        public List<String> matchIds(String puuid, int queueId, int count) {
+        public List<String> matchIds(String puuid, int queueId, int start, int count, Long startTime) {
+            if (start > 0) return List.of(); // only one page of games
             return queueId == 420 ? List.of("EUW1_1", "EUW1_2", "EUW1_9") : List.of("EUW1_3");
         }
 

@@ -54,12 +54,13 @@ public class HttpRiotClient implements RiotClient {
     }
 
     @Override
-    public List<String> matchIds(String puuid, int queueId, int count) {
-        URI uri = UriComponentsBuilder.fromUriString(regional() + "/lol/match/v5/matches/by-puuid/{puuid}/ids")
+    public List<String> matchIds(String puuid, int queueId, int start, int count, Long startTime) {
+        UriComponentsBuilder b = UriComponentsBuilder.fromUriString(regional() + "/lol/match/v5/matches/by-puuid/{puuid}/ids")
                 .queryParam("queue", queueId)
-                .queryParam("start", 0)
-                .queryParam("count", Math.max(1, Math.min(100, count)))
-                .buildAndExpand(puuid).encode().toUri();
+                .queryParam("start", Math.max(0, start))
+                .queryParam("count", Math.max(1, Math.min(100, count)));
+        if (startTime != null) b.queryParam("startTime", startTime);
+        URI uri = b.buildAndExpand(puuid).encode().toUri();
         return get(uri, res -> res.bodyTo(new ParameterizedTypeReference<List<String>>() {
         }));
     }

@@ -9,7 +9,8 @@ public interface RiotClient {
 
     List<RiotDtos.LeagueEntry> leagueEntries(String puuid);
 
-    List<String> matchIds(String puuid, int queueId, int count);
+    /** Newest first. start/count page through the list (count max 100); startTime (epoch seconds) may be null. */
+    List<String> matchIds(String puuid, int queueId, int start, int count, Long startTime);
 
     RiotDtos.Match match(String matchId);
 

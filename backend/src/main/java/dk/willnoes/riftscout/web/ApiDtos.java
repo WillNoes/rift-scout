@@ -104,8 +104,10 @@ public final class ApiDtos {
 
     // ---- sync & settings ----
 
+    /** gamesFetched / gamesToFetch: progress through the current player's missing games. */
     public record SyncStatus(boolean running, String scope, String currentPlayer, int done, int total,
-                             int newGames, Instant startedAt, Instant finishedAt, List<String> errors) {
+                             int newGames, int gamesFetched, int gamesToFetch,
+                             Instant startedAt, Instant finishedAt, List<String> errors) {
     }
 
     public record SettingsDto(boolean riotKeyConfigured, String riotKeyHint, Instant riotKeySavedAt,

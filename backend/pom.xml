@@ -14,7 +14,7 @@
     <groupId>dk.willnoes</groupId>
     <artifactId>rift-scout</artifactId>
     <version>0.1.0</version>
-    <name>Rift Scout</name>
+    <name>TeamManager</name>
     <description>Team champion stats (Riot API) and draft/pick-ban stats for a League of Legends team</description>
 
     <properties>

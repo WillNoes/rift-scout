@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { api } from './api'
 import { ChampionProvider } from './champions'
@@ -39,7 +40,13 @@ export default function App() {
 
 function Sidebar() {
   const location = useLocation()
-  const { data: teams } = useLoad(api.teams, [location.pathname])
+  const [changed, setChanged] = useState(0)
+  useEffect(() => {
+    const bump = () => setChanged(n => n + 1)
+    window.addEventListener('teams-changed', bump)
+    return () => window.removeEventListener('teams-changed', bump)
+  }, [])
+  const { data: teams } = useLoad(api.teams, [location.pathname, changed])
   const ours = teams?.find(t => t.ours)
   const { status, start } = useSync()
   return (
@@ -47,7 +54,7 @@ function Sidebar() {
       <a className="skip" href="#main">Skip to content</a>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true"><i className="b" /><i className="r" /></span>
-        Rift Scout
+        TeamManager
       </div>
       <ul className="nav">
         {ours && <li><NavLink to={`/teams/${ours.id}`}>{ours.name}</NavLink></li>}

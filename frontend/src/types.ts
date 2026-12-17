@@ -60,7 +60,7 @@ export interface TeamDraftStats {
 
 export interface SyncStatus {
   running: boolean; scope: string | null; currentPlayer: string | null; done: number; total: number
-  newGames: number; startedAt: string | null; finishedAt: string | null; errors: string[]
+  newGames: number; gamesFetched: number; gamesToFetch: number; startedAt: string | null; finishedAt: string | null; errors: string[]
 }
 export interface Settings {
   riotKeyConfigured: boolean; riotKeyHint: string | null; riotKeySavedAt: string | null

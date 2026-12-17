@@ -7,6 +7,7 @@ import { DraftCard } from '../components/DraftCard'
 import { RosterCard } from '../components/RosterCard'
 import { RosterTable } from '../components/RosterTable'
 import { SourceFilter } from '../components/SourceFilter'
+import { TeamHero, teamsChanged } from '../components/TeamHero'
 import { useSync } from '../components/Sync'
 import { WinRate } from '../components/WinRate'
 import { pct, rankText } from '../format'
@@ -37,23 +38,13 @@ export default function TeamPage() {
 
   return (
     <div className="page">
-      <header className="page-head team-head">
-        <div>
-          <span className={'team-badge ' + (team.ours ? 'ours' : 'opp')}>{team.ours ? 'Your team' : 'Opponent'}</span>
-          <h1>{team.name}</h1>
-          <p className="muted">
-            {team.players.length} {team.players.length === 1 ? 'player' : 'players'}
-            {team.notes && <> — {team.notes}</>}
-          </p>
-        </div>
-        <div className="actions">
-          <button type="button" className="btn" disabled={status?.running || !team.players.length}
-                  onClick={() => start(() => api.syncTeam(team.id))}>
-            {status?.running ? 'Syncing…' : 'Sync team'}
-          </button>
-          <Link className="btn ghost" to={`/drafts/new?team=${team.id}`}>Add draft</Link>
-        </div>
-      </header>
+      <TeamHero key={`${team.id}-${team.name}-${finishedCount}`} team={team} onRenamed={reload}>
+        <button type="button" className="btn" disabled={status?.running || !team.players.length}
+                onClick={() => start(() => api.syncTeam(team.id))}>
+          {status?.running ? 'Syncing…' : 'Sync team'}
+        </button>
+        <Link className="btn ghost" to={`/drafts/new?team=${team.id}`}>Add draft</Link>
+      </TeamHero>
 
       <div className="tabs" role="tablist">
         {TABS.map(t => (
@@ -272,7 +263,7 @@ function PlayersTab({ team, onChange }: { team: TeamDetail; onChange: () => void
   const saveTeam = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
-    try { await api.updateTeam(team.id, name, notes || null); onChange() } catch (err) { setError((err as Error).message) }
+    try { await api.updateTeam(team.id, name, notes || null); onChange(); teamsChanged() } catch (err) { setError((err as Error).message) }
   }
 
   const removeTeam = async () => {

@@ -61,8 +61,11 @@ export function SyncStatusLine() {
   if (status.running) {
     return (
       <p className="sync-line running" aria-live="polite">
-        Syncing {status.currentPlayer ?? '…'} ({status.done + 1}/{status.total})
-        <span className="sync-progress"><span style={{ width: `${(100 * status.done) / Math.max(1, status.total)}%` }} /></span>
+        Syncing {status.currentPlayer ?? '…'} (player {Math.min(status.done + 1, status.total)} of {status.total})
+        {status.gamesToFetch > 0 && <span className="block">Game {status.gamesFetched} of {status.gamesToFetch}</span>}
+        <span className="sync-progress">
+          <span style={{ width: `${(100 * (status.done + (status.gamesToFetch ? status.gamesFetched / status.gamesToFetch : 0))) / Math.max(1, status.total)}%` }} />
+        </span>
       </p>
     )
   }

@@ -48,7 +48,7 @@ public class TeamPasswordFilter extends OncePerRequestFilter {
                 // malformed header -> fall through to 401
             }
         }
-        res.setHeader("WWW-Authenticate", "Basic realm=\"Rift Scout\", charset=\"UTF-8\"");
+        res.setHeader("WWW-Authenticate", "Basic realm=\"TeamManager\", charset=\"UTF-8\"");
         res.sendError(HttpServletResponse.SC_UNAUTHORIZED);
     }
 }

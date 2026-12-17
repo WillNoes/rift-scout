@@ -1,4 +1,4 @@
-/* Rift Scout — night-ops scouting board.
+/* TeamManager — night-ops scouting board.
    Deep navy base so champion art carries the colour. Blue/red only ever mean draft sides;
    wins are green, losses stay grey. Condensed italic display type for names and big numbers. */
 :root {
@@ -104,6 +104,46 @@ h3 { font-size: 1.15rem; font-weight: 600; }
 .team-badge { display: inline-block; font: 600 0.85rem/1 var(--body); padding: 0.3rem 0.55rem; border-radius: 4px; margin-bottom: 0.6rem; }
 .team-badge.ours { background: var(--blue-deep); color: #cfe0ff; }
 .team-badge.opp { background: var(--red-deep); color: #ffd3cf; }
+
+/* ---------- team hero: one splash slice per player ---------- */
+.team-hero {
+  position: relative; overflow: hidden; display: flex; align-items: flex-end;
+  min-height: 15.5rem; margin-bottom: 1.5rem;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(120deg, var(--panel) 30%, var(--panel-3));
+}
+.team-hero.ours { box-shadow: inset 0 3px 0 var(--blue); }
+.team-hero.opp { box-shadow: inset 0 3px 0 var(--red); }
+.team-hero-slices { position: absolute; top: 0; bottom: 0; left: 34%; right: -2.5rem; display: flex; gap: 7px; }
+.slice {
+  position: relative; flex: 1; overflow: hidden; background: var(--panel-3);
+  transform: skewX(-12deg);
+  animation: slice-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.slice-art { position: absolute; top: 0; bottom: 0; left: -45%; width: 190%; height: 100%; object-fit: cover; object-position: 72% 18%; transform: skewX(12deg); }
+.team-hero::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, var(--panel) 30%, rgb(20 27 42 / 0.75) 48%, rgb(20 27 42 / 0) 75%),
+              linear-gradient(0deg, rgb(12 17 29 / 0.55), transparent 45%);
+}
+@keyframes slice-in {
+  from { opacity: 0; transform: skewX(-12deg) translateY(28px); }
+  to { opacity: 1; transform: skewX(-12deg); }
+}
+.team-hero-content { position: relative; z-index: 1; padding: 1.75rem 2.25rem 1.9rem; display: grid; gap: 0.55rem; justify-items: start; max-width: 42rem; }
+.team-hero-content .team-badge { margin: 0; }
+.team-title { display: flex; align-items: baseline; gap: 0.9rem; flex-wrap: wrap; }
+.team-title h1 { font-size: clamp(2.5rem, 5vw, 3.75rem); }
+.rename-btn {
+  display: inline-flex; align-items: center; gap: 0.35rem; font: 600 0.85rem/1 var(--body);
+  color: var(--muted); background: rgb(255 255 255 / 0.05); border: 1px solid var(--line);
+  border-radius: var(--radius-s); padding: 0.4rem 0.6rem; cursor: pointer;
+}
+.rename-btn:hover { color: var(--text); border-color: var(--muted); }
+.rename-form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.rename-form input { font: italic 700 2rem/1.1 var(--display); padding: 0.25rem 0.6rem; width: min(22rem, 100%); }
+.team-sub { margin: 0; color: var(--muted); }
+.team-hero-content .actions { margin-top: 0.5rem; }
 
 /* ---------- controls ---------- */
 .btn {
@@ -365,6 +405,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); outline: 
   .record-strip { grid-template-columns: 1fr; }
   .hero-content { padding: 1.5rem; }
   .hero::after { background: linear-gradient(0deg, var(--bg) 10%, rgb(12 17 29 / 0.55)); }
+  .team-hero-slices { left: 10%; }
+  .team-hero::after { background: linear-gradient(0deg, var(--panel) 35%, rgb(20 27 42 / 0.5)); }
+  .team-hero-content { padding: 1.25rem; }
   .recent li { grid-template-columns: auto 1fr auto; }
   .recent li > :nth-child(3), .recent li > :nth-child(6) { display: none; }
   .table { display: block; overflow-x: auto; }

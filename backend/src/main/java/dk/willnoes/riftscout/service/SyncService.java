@@ -19,12 +19,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,6 +41,11 @@ public class SyncService {
 
     private static final Logger log = LoggerFactory.getLogger(SyncService.class);
     private static final List<GameSource> RANKED = List.of(GameSource.SOLO, GameSource.FLEX);
+    private static final int PAGE = 100;   // Riot's max ids per request
+    private static final int BATCH = 25;   // games saved per transaction
+
+    /** Remakes and missing games: remembered so every sync doesn't fetch them again. */
+    private final Set<String> skipped = ConcurrentHashMap.newKeySet();
 
     private final RiotClient riot;
     private final RiotProperties props;
@@ -58,6 +66,8 @@ public class SyncService {
     private int done;
     private int total;
     private int newGames;
+    private int gamesFetched;
+    private int gamesToFetch;
     private Instant startedAt;
     private Instant finishedAt;
     private final List<String> errors = new ArrayList<>();
@@ -73,8 +83,8 @@ public class SyncService {
     }
 
     public synchronized SyncStatus status() {
-        return new SyncStatus(running, scope, currentPlayer, done, total, newGames, startedAt, finishedAt,
-                List.copyOf(errors));
+        return new SyncStatus(running, scope, currentPlayer, done, total, newGames, gamesFetched, gamesToFetch,
+                startedAt, finishedAt, List.copyOf(errors));
     }
 
     public SyncStatus syncAll() {
@@ -154,7 +164,11 @@ public class SyncService {
         }
     }
 
-    /** Syncs one player. Returns how many new games were stored. Package-private for tests. */
+    /**
+     * Syncs one player. Lists every ranked game since the history start (cheap: 100 ids per request),
+     * then fetches details only for games not stored yet, saving in batches so a long first sync
+     * keeps its progress if it's interrupted. Returns how many new games were stored. Package-private for tests.
+     */
     int syncOne(long playerId, Map<String, RiotDtos.Match> matchCache) {
         Snapshot snap = tx.execute(s -> {
             Player p = players.findById(playerId).orElse(null);
@@ -165,62 +179,114 @@ public class SyncService {
         if (snap == null) return 0;
         synchronized (this) {
             currentPlayer = snap.gameName + "#" + snap.tagLine;
+            gamesFetched = 0;
+            gamesToFetch = 0;
         }
 
         String puuid = snap.puuid;
-        String gameName = snap.gameName;
-        String tagLine = snap.tagLine;
         if (puuid == null) {
             RiotDtos.Account acc = riot.accountByRiotId(snap.gameName, snap.tagLine);
             puuid = acc.puuid();
-            if (acc.gameName() != null) gameName = acc.gameName();
-            if (acc.tagLine() != null) tagLine = acc.tagLine();
+            final String id = puuid;
+            final String name = acc.gameName() != null ? acc.gameName() : snap.gameName;
+            final String tag = acc.tagLine() != null ? acc.tagLine() : snap.tagLine;
+            tx.executeWithoutResult(s -> players.findById(playerId).ifPresent(p -> {
+                p.setPuuid(id);
+                p.setGameName(name);
+                p.setTagLine(tag);
+            }));
         }
 
         List<RiotDtos.LeagueEntry> entries = riot.leagueEntries(puuid);
 
-        int count = snap.knownMatchIds.isEmpty() ? props.initialMatchesPerQueue() : props.matchesPerQueue();
-        List<NewGame> fresh = new ArrayList<>();
+        // 1. All match ids since the history start, newest first
+        Long since = historyStartEpochSeconds();
+        List<String> missing = new ArrayList<>();
         for (GameSource queue : RANKED) {
-            for (String matchId : riot.matchIds(puuid, queue.queueId(), count)) {
-                if (snap.knownMatchIds.contains(matchId)) continue;
-                RiotDtos.Match m = matchCache.get(matchId);
-                if (m == null) {
-                    try {
-                        m = riot.match(matchId);
-                    } catch (RiotApiException e) {
-                        if (e.isNotFound()) continue; // very old or removed game
-                        throw e;
-                    }
-                    matchCache.put(matchId, m);
+            int max = Math.max(1, props.maxMatchesPerQueue());
+            for (int start = 0; start < max; start += PAGE) {
+                List<String> page = riot.matchIds(puuid, queue.queueId(), start, Math.min(PAGE, max - start), since);
+                for (String id : page) {
+                    if (!snap.knownMatchIds.contains(id) && !skipped.contains(id)) missing.add(id);
                 }
-                NewGame g = toNewGame(m, matchId, puuid);
-                if (g != null) fresh.add(g);
+                if (page.size() < PAGE) break;
             }
         }
+        synchronized (this) {
+            gamesToFetch = missing.size();
+        }
 
-        final String finalPuuid = puuid, finalName = gameName, finalTag = tagLine;
-        Integer added = tx.execute(s -> {
-            Player p = players.findById(playerId).orElse(null);
-            if (p == null) return 0;
-            p.setPuuid(finalPuuid);
-            p.setGameName(finalName);
-            p.setTagLine(finalTag);
+        // 2. Details for the games we don't have, saved every BATCH games
+        int added = 0;
+        List<NewGame> batch = new ArrayList<>();
+        for (String matchId : missing) {
+            RiotDtos.Match m = matchCache.get(matchId);
+            if (m == null) {
+                try {
+                    m = riot.match(matchId);
+                } catch (RiotApiException e) {
+                    if (!e.isNotFound()) {
+                        added += save(playerId, batch); // keep what we have before giving up
+                        throw e;
+                    }
+                    skipped.add(matchId); // very old or removed game
+                    m = null;
+                }
+                if (m != null) matchCache.put(matchId, m);
+            }
+            NewGame g = m == null ? null : toNewGame(m, matchId, puuid);
+            if (g == null) skipped.add(matchId); else batch.add(g);
+            synchronized (this) {
+                gamesFetched++;
+            }
+            if (batch.size() >= BATCH) {
+                added += save(playerId, batch);
+            }
+        }
+        added += save(playerId, batch);
+
+        // 3. Rank and "last synced"
+        tx.executeWithoutResult(s -> players.findById(playerId).ifPresent(p -> {
             applyRanks(p, entries);
             p.setLastSyncedAt(Instant.now());
             p.setLastSyncError(null);
+        }));
+        return added;
+    }
 
+    /** Saves and clears the batch; returns how many were new. */
+    private int save(long playerId, List<NewGame> batch) {
+        if (batch.isEmpty()) return 0;
+        List<NewGame> copy = List.copyOf(batch);
+        batch.clear();
+        Integer n = tx.execute(s -> {
+            Player p = players.findById(playerId).orElse(null);
+            if (p == null) return 0;
             Set<String> known = new HashSet<>(matches.findMatchIdsByPlayerId(playerId));
-            int n = 0;
-            for (NewGame g : fresh) {
+            int count = 0;
+            for (NewGame g : copy) {
                 if (!known.add(g.matchId)) continue;
                 matches.save(new PlayerMatch(p, g.matchId, g.queueId, g.start, g.durationSec, g.champion, g.role,
                         g.win, g.kills, g.deaths, g.assists, g.cs));
-                n++;
+                count++;
             }
-            return n;
+            return count;
         });
-        return added == null ? 0 : added;
+        return n == null ? 0 : n;
+    }
+
+    /** riot.history-since as epoch seconds; blank = 1 January of the current year (roughly the season start). */
+    Long historyStartEpochSeconds() {
+        String v = props.historySince();
+        LocalDate date;
+        if (v == null || v.isBlank()) {
+            date = LocalDate.now(ZoneOffset.UTC).withDayOfYear(1);
+        } else if (v.equalsIgnoreCase("all")) {
+            return null;
+        } else {
+            date = LocalDate.parse(v.trim());
+        }
+        return date.atStartOfDay(ZoneOffset.UTC).toEpochSecond();
     }
 
     static NewGame toNewGame(RiotDtos.Match m, String matchId, String puuid) {

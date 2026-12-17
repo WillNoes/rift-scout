@@ -1,4 +1,4 @@
-# Rift Scout
+# TeamManager
 
 A scouting tool for your League of Legends team:
 
@@ -35,7 +35,7 @@ mvn spring-boot:run
 
 You can also open `backend/` in IntelliJ and run `RiftScoutApplication`. The API runs on <http://localhost:8090>.
 
-On the first start, the app creates **"Our team"** with bubbles#ppgeu, noerring#euw, prey#rat, risskovdreng#8240 and aSenseless#EUW (see `config/DataSeeder.java`). Rename the team and set everyone's role on the team's **Players** tab.
+On the first start, the app creates **"Our team"** with bubbles#ppgeu, noerring#euw, prey#rat, risskovdreng#8240 and aSenseless#EUW (see `config/DataSeeder.java`). Rename it with the **Rename** button next to the team name, and set everyone's role on the team's **Players** tab.
 
 ### 3. Start the frontend (development)
 
@@ -49,7 +49,7 @@ Open <http://localhost:5173>. The dev server forwards `/api` to the backend.
 
 ### 4. Sync
 
-Click **Sync team** or **Sync all players**. The first sync pulls the last 60 Solo/Duo and 60 Flex games per player. A development key allows 100 requests every 2 minutes, so a full first sync of 5 players takes roughly 10 to 12 minutes. It runs in the background, and the sidebar shows progress. Later syncs only fetch new games and finish in seconds. The backend also syncs every player automatically every 3 hours.
+Click **Sync team** or **Sync all players**. The sync pulls **every Ranked Solo/Duo and Flex game since 1 January this year** (about when the season starts). Listing the games is cheap, but each game's details is one request, and a development or personal key allows 100 requests per 2 minutes. That's about 50 games a minute, so the first sync of 5 active Master players with a few hundred games each can take 30–60 minutes. It runs in the background, saves as it goes (stopping halfway keeps what's done), and the sidebar shows which player and game it's on. Later syncs only fetch new games and finish in seconds. The backend also syncs every player automatically every 3 hours.
 
 ## Running it as one app (e.g. on a server)
 
@@ -70,8 +70,8 @@ The database is the file `backend/data/riftscout.mv.db`. Back up that file to ba
 | Property | Default | What it does |
 |---|---|---|
 | `riot.platform` / `riot.region` | `euw1` / `europe` | Server routing. EUNE: `eun1` / `europe`. |
-| `riot.initial-matches-per-queue` | 60 | Games per queue pulled the first time a player syncs (max 100) |
-| `riot.matches-per-queue` | 20 | Games per queue checked on later syncs |
+| `riot.history-since` | blank (1 Jan this year) | Pull ranked games from this date, e.g. `2026-06-01`. `all` = everything Riot still keeps (about 2 years) |
+| `riot.max-matches-per-queue` | 1000 | Safety cap on games per queue per player |
 | `riot.auto-sync-enabled`, `riot.auto-sync-cron` | on, every 3 h | Background sync |
 | `riot.requests-per-second`, `riot.requests-per-two-minutes` | 20, 100 | Rate limits; raise these if Riot gives you a bigger key |
 | `app.team-password` | empty | Password for the whole app |
@@ -126,4 +126,4 @@ Champion names and icons come from Riot's public Data Dragon CDN, loaded by the 
 
 ---
 
-Rift Scout isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+TeamManager isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
