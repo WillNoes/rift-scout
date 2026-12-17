@@ -5,6 +5,7 @@ import { useChampions } from '../champions'
 import { ChampIcon, ChampName } from '../components/ChampIcon'
 import { DraftCard } from '../components/DraftCard'
 import { RosterCard } from '../components/RosterCard'
+import { RosterTable } from '../components/RosterTable'
 import { SourceFilter } from '../components/SourceFilter'
 import { useSync } from '../components/Sync'
 import { WinRate } from '../components/WinRate'
@@ -75,20 +76,31 @@ export default function TeamPage() {
 
 function PoolsTab({ teamId, finishedCount }: { teamId: number; finishedCount: number }) {
   const [sources, setSources] = useState<GameSource[]>(['SOLO', 'FLEX', 'SCRIM'])
+  const [view, setViewState] = useState<'compact' | 'cards'>(() => {
+    try { return localStorage.getItem('rosterView') === 'cards' ? 'cards' : 'compact' } catch { return 'compact' }
+  })
+  const setView = (v: 'compact' | 'cards') => {
+    setViewState(v)
+    try { localStorage.setItem('rosterView', v) } catch { /* storage unavailable */ }
+  }
   const { data, error } = useLoad(() => api.teamOverview(teamId, sources), [teamId, sources.join(), finishedCount])
 
   return (
     <section aria-label="Champion pools">
       <div className="toolbar">
         <SourceFilter value={sources} onChange={setSources} />
+        <div className="segmented view-toggle" role="group" aria-label="Layout">
+          <button type="button" aria-pressed={view === 'compact'} onClick={() => setView('compact')}>Whole team</button>
+          <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}>Cards</button>
+        </div>
       </div>
       {error && <p className="error-box">{error}</p>}
       {data && !data.roster.length && (
         <p className="empty">No players on this team yet. Add them on the <Link to="?tab=players">Players</Link> tab.</p>
       )}
-      <div className="roster-grid">
-        {data?.roster.map(e => <RosterCard key={e.player.id} entry={e} />)}
-      </div>
+      {data && data.roster.length > 0 && (view === 'compact'
+        ? <RosterTable roster={data.roster} />
+        : <div className="roster-grid">{data.roster.map(e => <RosterCard key={e.player.id} entry={e} />)}</div>)}
     </section>
   )
 }
