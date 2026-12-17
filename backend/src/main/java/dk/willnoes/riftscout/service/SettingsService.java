@@ -38,7 +38,8 @@ public class SettingsService {
 
     @Transactional
     public void saveRiotApiKey(String key) {
-        String trimmed = key == null ? "" : key.trim();
+        // People often paste with spaces, line breaks or quotes around the key
+        String trimmed = key == null ? "" : key.replaceAll("\\s", "").replaceAll("^[\"']+|[\"']+$", "");
         put(RIOT_KEY, trimmed);
         put(RIOT_KEY_SAVED_AT, Instant.now().toString());
     }

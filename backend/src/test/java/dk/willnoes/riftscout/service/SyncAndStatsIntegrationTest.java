@@ -69,6 +69,10 @@ class SyncAndStatsIntegrationTest {
             };
         }
 
+        @Override
+        public void ping() {
+        }
+
         static RiotDtos.Match game(String id, int queue, String champ, boolean win, int k, int d, int a, boolean remake) {
             var me = new RiotDtos.Participant(PUUID, champ, "MIDDLE", win, k, d, a, 200, 20, remake);
             var other = new RiotDtos.Participant("someone-else", "Garen", "TOP", !win, 1, 1, 1, 100, 0, remake);

@@ -8,6 +8,14 @@ export default function SettingsPage() {
   const [key, setKey] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null)
+  const [testing, setTesting] = useState(false)
+
+  const runTest = async () => {
+    setTesting(true); setTest(null)
+    try { setTest(await api.testRiotKey()) } catch (e) { setTest({ ok: false, message: (e as Error).message }) }
+    finally { setTesting(false) }
+  }
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -15,7 +23,9 @@ export default function SettingsPage() {
     try {
       setData(await api.saveRiotKey(key))
       setKey('')
-      setMsg('Key saved. Syncs use it from now on.')
+      setMsg('Key saved. Checking it with Riot…')
+      await runTest()
+      setMsg(null)
     } catch (er) { setErr((er as Error).message) }
   }
 
@@ -42,7 +52,13 @@ export default function SettingsPage() {
             </label>
             <button className="btn" type="submit">Save key</button>
           </form>
+          {s.riotKeyConfigured && (
+            <button type="button" className="btn ghost" onClick={runTest} disabled={testing}>
+              {testing ? 'Testing…' : 'Test key'}
+            </button>
+          )}
           {msg && <p className="ok-box" role="status">{msg}</p>}
+          {test && <p className={test.ok ? 'ok-box' : 'error-box'} role="status">{test.message}</p>}
           {err && <p className="error-box" role="alert">{err}</p>}
 
           <h2 className="section-title">Sync</h2>

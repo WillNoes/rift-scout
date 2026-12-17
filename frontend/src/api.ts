@@ -63,4 +63,5 @@ export const api = {
 
   settings: () => request<Settings>('GET', '/settings'),
   saveRiotKey: (apiKey: string) => request<Settings>('PUT', '/settings/riot-key', { apiKey }),
+  testRiotKey: () => request<{ ok: boolean; status: number; message: string }>('POST', '/settings/riot-key/test'),
 }

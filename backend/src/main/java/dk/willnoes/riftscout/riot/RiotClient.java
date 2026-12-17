@@ -12,4 +12,7 @@ public interface RiotClient {
     List<String> matchIds(String puuid, int queueId, int count);
 
     RiotDtos.Match match(String matchId);
+
+    /** Cheap call (server status) used by the Settings page to check that the key works. */
+    void ping();
 }

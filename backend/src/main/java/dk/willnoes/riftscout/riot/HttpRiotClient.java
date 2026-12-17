@@ -9,8 +9,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 /** Riot API over HTTPS with rate limiting and automatic retry on 429 / 5xx. */
@@ -67,6 +71,12 @@ public class HttpRiotClient implements RiotClient {
         return get(uri, res -> res.bodyTo(RiotDtos.Match.class));
     }
 
+    @Override
+    public void ping() {
+        URI uri = URI.create(platform() + "/lol/status/v4/platform-data");
+        get(uri, res -> res.bodyTo(String.class));
+    }
+
     private String regional() {
         return "https://" + props.region() + ".api.riotgames.com";
     }
@@ -95,7 +105,13 @@ public class HttpRiotClient implements RiotClient {
                             return Outcome.<T>ok(bodyReader.read(res));
                         }
                         String retryAfter = res.getHeaders().getFirst("Retry-After");
-                        return Outcome.<T>failed(status, retryAfter);
+                        String body;
+                        try {
+                            body = new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8);
+                        } catch (IOException e) {
+                            body = "";
+                        }
+                        return Outcome.<T>failed(status, retryAfter, riotMessage(body));
                     }, true);
 
             if (outcome.status == 200) return outcome.value;
@@ -113,7 +129,8 @@ public class HttpRiotClient implements RiotClient {
                 }
                 continue;
             }
-            throw new RiotApiException(status, describe(status));
+            String detail = outcome.riotMessage == null ? "" : " (Riot says: " + outcome.riotMessage + ")";
+            throw new RiotApiException(status, describe(status) + detail);
         }
     }
 
@@ -134,20 +151,30 @@ public class HttpRiotClient implements RiotClient {
     private static String describe(int status) {
         return switch (status) {
             case 400 -> "Riot API: bad request";
-            case 401, 403 -> "Riot API key is invalid or expired (development keys expire every 24 hours). Paste a new one on the Settings page.";
+            case 401 -> "Riot didn't accept the API key. Check that you copied all of it, or regenerate it on developer.riotgames.com.";
+            case 403 -> "Riot refused the API key: it's expired (development keys last 24 hours) or wrong. Regenerate it on developer.riotgames.com and paste the new one.";
             case 404 -> "Not found on the Riot API (check the Riot ID and region)";
             case 429 -> "Riot API rate limit hit repeatedly; try again in a few minutes";
             default -> "Riot API error " + status;
         };
     }
 
-    private record Outcome<T>(T value, int status, String retryAfter) {
+    /** Riot error bodies look like {"status":{"message":"Unknown apikey","status_code":401}}. */
+    static String riotMessage(String body) {
+        if (body == null) return null;
+        Matcher m = MESSAGE.matcher(body);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static final Pattern MESSAGE = Pattern.compile("\"message\"\\s*:\\s*\"([^\"]*)\"");
+
+    private record Outcome<T>(T value, int status, String retryAfter, String riotMessage) {
         static <T> Outcome<T> ok(T value) {
-            return new Outcome<>(value, 200, null);
+            return new Outcome<>(value, 200, null, null);
         }
 
-        static <T> Outcome<T> failed(int status, String retryAfter) {
-            return new Outcome<>(null, status, retryAfter);
+        static <T> Outcome<T> failed(int status, String retryAfter, String riotMessage) {
+            return new Outcome<>(null, status, retryAfter, riotMessage);
         }
     }
 }
