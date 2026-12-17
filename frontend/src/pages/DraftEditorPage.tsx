@@ -1,0 +1,287 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { api } from '../api'
+import { patchFromVersion, useChampions } from '../champions'
+import { ChampionPicker } from '../components/ChampionPicker'
+import { useLoad } from '../hooks'
+import { ROLE_LABEL, ROLES, type Draft, type DraftInput, type DraftType, type Player, type Role, type Side } from '../types'
+
+interface Slot {
+  champion: string
+  role: Role | ''
+  playerId: number | ''
+  kills: string
+  deaths: string
+  assists: string
+  cs: string
+}
+interface SideState { teamId: number | ''; bans: string[]; picks: Slot[] }
+
+const emptySlot = (i: number): Slot => ({ champion: '', role: ROLES[i], playerId: '', kills: '', deaths: '', assists: '', cs: '' })
+const emptySide = (teamId: number | ''): SideState => ({ teamId, bans: ['', '', '', '', ''], picks: [0, 1, 2, 3, 4].map(emptySlot) })
+const today = () => {
+  const d = new Date() // local date, not UTC, so a scrim at 00:30 gets the right day
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const toNum = (s: string) => (s.trim() === '' ? null : Math.max(0, Math.round(Number(s))))
+
+function fromDraft(d: Draft, side: Side): SideState {
+  const st = emptySide(side === 'BLUE' ? d.blueTeamId : d.redTeamId)
+  for (const b of d.bans.filter(b => b.side === side)) st.bans[b.order - 1] = b.champion
+  for (const p of d.picks.filter(p => p.side === side)) {
+    st.picks[p.order - 1] = {
+      champion: p.champion, role: p.role ?? '', playerId: p.playerId ?? '',
+      kills: p.kills?.toString() ?? '', deaths: p.deaths?.toString() ?? '',
+      assists: p.assists?.toString() ?? '', cs: p.cs?.toString() ?? '',
+    }
+  }
+  return st
+}
+
+export default function DraftEditorPage() {
+  const params = useParams()
+  const editingId = params.id ? Number(params.id) : null
+  const [search] = useSearchParams()
+  const navigate = useNavigate()
+  const champs = useChampions()
+  const { data: teams } = useLoad(api.teams, [])
+
+  const [playedAt, setPlayedAt] = useState(today())
+  const [patch, setPatch] = useState('')
+  const [type, setType] = useState<DraftType>('SCRIM')
+  const [duration, setDuration] = useState('')
+  const [winner, setWinner] = useState<Side | null>(null)
+  const [notes, setNotes] = useState('')
+  const [blue, setBlue] = useState<SideState>(emptySide(''))
+  const [red, setRed] = useState<SideState>(emptySide(''))
+  const [showStats, setShowStats] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [loaded, setLoaded] = useState(editingId === null)
+
+  // Load an existing draft
+  useEffect(() => {
+    if (editingId === null) return
+    api.draft(editingId).then(d => {
+      setPlayedAt(d.playedAt); setPatch(d.patch ?? ''); setType(d.type)
+      setDuration(d.durationMin?.toString() ?? ''); setWinner(d.winner); setNotes(d.notes ?? '')
+      setBlue(fromDraft(d, 'BLUE')); setRed(fromDraft(d, 'RED'))
+      setShowStats(d.picks.some(p => p.kills != null || p.cs != null))
+      setLoaded(true)
+    }).catch(e => setError((e as Error).message))
+  }, [editingId])
+
+  // New draft: your team on blue, the opponent from ?team= on red
+  useEffect(() => {
+    if (editingId !== null || !teams) return
+    const ours = teams.find(t => t.ours)
+    const fromQuery = Number(search.get('team')) || null
+    const opponent = fromQuery && fromQuery !== ours?.id ? fromQuery : ''
+    setBlue(s => (s.teamId === '' ? { ...s, teamId: ours?.id ?? '' } : s))
+    setRed(s => (s.teamId === '' ? { ...s, teamId: opponent } : s))
+  }, [teams, editingId, search])
+
+  useEffect(() => {
+    if (editingId === null && !patch && champs.version) setPatch(patchFromVersion(champs.version))
+  }, [champs.version, editingId, patch])
+
+  const { data: blueTeam } = useLoad(() => (blue.teamId ? api.team(blue.teamId) : Promise.resolve(null)), [blue.teamId])
+  const { data: redTeam } = useLoad(() => (red.teamId ? api.team(red.teamId) : Promise.resolve(null)), [red.teamId])
+
+  // Fill in players by role when a roster loads (new drafts only, empty slots only)
+  useEffect(() => { if (editingId === null && blueTeam) setBlue(s => autoAssign(s, blueTeam.players)) }, [blueTeam, editingId])
+  useEffect(() => { if (editingId === null && redTeam) setRed(s => autoAssign(s, redTeam.players)) }, [redTeam, editingId])
+
+  const taken = useMemo(() => {
+    const set = new Set<string>()
+    for (const s of [blue, red]) {
+      s.bans.forEach(b => b && set.add(b.toLowerCase()))
+      s.picks.forEach(p => p.champion && set.add(p.champion.toLowerCase()))
+    }
+    return set
+  }, [blue, red])
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    if (!blue.teamId || !red.teamId) { setError('Choose a team for both sides.'); return }
+    if (blue.teamId === red.teamId) { setError('Blue and red side must be different teams.'); return }
+    const input: DraftInput = {
+      playedAt, patch: patch || null, type, blueTeamId: blue.teamId, redTeamId: red.teamId, winner,
+      durationMin: duration ? Number(duration) : null, notes: notes || null,
+      picks: (['BLUE', 'RED'] as Side[]).flatMap(side => (side === 'BLUE' ? blue : red).picks
+        .map((p, i) => ({ p, i }))
+        .filter(({ p }) => p.champion)
+        .map(({ p, i }) => ({
+          side, order: i + 1, role: p.role || null, champion: p.champion, playerId: p.playerId || null,
+          kills: toNum(p.kills), deaths: toNum(p.deaths), assists: toNum(p.assists), cs: toNum(p.cs),
+        }))),
+      bans: (['BLUE', 'RED'] as Side[]).flatMap(side => (side === 'BLUE' ? blue : red).bans
+        .map((champion, i) => ({ side, order: i + 1, champion }))
+        .filter(b => b.champion)),
+    }
+    setSaving(true)
+    try {
+      if (editingId) await api.updateDraft(editingId, input)
+      else await api.createDraft(input)
+      navigate(`/drafts`)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = async () => {
+    if (!editingId || !confirm('Delete this draft? Its picks are removed from all stats.')) return
+    try { await api.deleteDraft(editingId); navigate('/drafts') } catch (err) { setError((err as Error).message) }
+  }
+
+  if (!loaded) return error ? <p className="error-box">{error}</p> : <p className="loading">Loading…</p>
+
+  const teamName = (id: number | '') => teams?.find(t => t.id === id)?.name ?? (id ? '' : 'Choose team')
+
+  return (
+    <form className="page draft-editor" onSubmit={submit}>
+      <header className="page-head">
+        <div>
+          <h1>{editingId ? 'Edit draft' : 'Add draft'}</h1>
+          <p className="muted">Picks are numbered in the order each side locked them in. Only the champions are required.</p>
+        </div>
+      </header>
+
+      <div className="meta-row">
+        <label className="field"><span>Date</span>
+          <input type="date" value={playedAt} onChange={e => setPlayedAt(e.target.value)} required />
+        </label>
+        <label className="field"><span>Game type</span>
+          <select value={type} onChange={e => setType(e.target.value as DraftType)}>
+            <option value="SCRIM">Scrim</option>
+            <option value="OFFICIAL">Official match</option>
+          </select>
+        </label>
+        <label className="field"><span>Patch</span>
+          <input value={patch} onChange={e => setPatch(e.target.value)} placeholder="15.24" maxLength={20} size={8} />
+        </label>
+        <label className="field"><span>Length (min)</span>
+          <input type="number" min={1} max={120} value={duration} onChange={e => setDuration(e.target.value)} size={5} />
+        </label>
+      </div>
+
+      <div className="board">
+        {(['BLUE', 'RED'] as Side[]).map(side => {
+          const st = side === 'BLUE' ? blue : red
+          const set = side === 'BLUE' ? setBlue : setRed
+          const roster = (side === 'BLUE' ? blueTeam : redTeam)?.players ?? []
+          const label = side === 'BLUE' ? 'Blue' : 'Red'
+          return (
+            <section key={side} className={`board-side ${side.toLowerCase()}`} aria-label={`${label} side`}>
+              <label className="field side-team">
+                <span>{label} side</span>
+                <select value={st.teamId} required
+                        onChange={e => set({ ...emptySideKeep(st), teamId: e.target.value ? Number(e.target.value) : '' })}>
+                  <option value="">Choose team</option>
+                  {teams?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </label>
+
+              <div className="bans" role="group" aria-label={`${label} bans`}>
+                {st.bans.map((b, i) => (
+                  <ChampionPicker key={i} compact label={`${label} ban ${i + 1}`} placeholder={`Ban ${i + 1}`} value={b} taken={taken}
+                                  onChange={c => set(s => ({ ...s, bans: s.bans.map((x, j) => (j === i ? c : x)) }))} />
+                ))}
+              </div>
+
+              <ol className="picks">
+                {st.picks.map((p, i) => {
+                  const update = (patchSlot: Partial<Slot>) =>
+                    set(s => ({ ...s, picks: s.picks.map((x, j) => (j === i ? { ...x, ...patchSlot } : x)) }))
+                  const usedPlayers = new Set(st.picks.filter((_, j) => j !== i).map(x => x.playerId).filter(Boolean))
+                  return (
+                    <li key={i} className="pick-row">
+                      <span className="pick-no" aria-hidden="true">{side[0]}{i + 1}</span>
+                      <ChampionPicker label={`${label} pick ${i + 1}`} value={p.champion} taken={taken}
+                                      onChange={c => update({ champion: c })} />
+                      <select aria-label={`${label} pick ${i + 1} role`} value={p.role}
+                              onChange={e => {
+                                const role = e.target.value as Role | ''
+                                const match = roster.find(pl => pl.role === role && !usedPlayers.has(pl.id))
+                                update({ role, playerId: p.playerId || (match?.id ?? '') })
+                              }}>
+                        <option value="">Role</option>
+                        {ROLES.map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                      </select>
+                      <select aria-label={`${label} pick ${i + 1} player`} value={p.playerId}
+                              onChange={e => update({ playerId: e.target.value ? Number(e.target.value) : '' })}>
+                        <option value="">{roster.length ? 'Player' : 'No roster'}</option>
+                        {roster.map(pl => (
+                          <option key={pl.id} value={pl.id} disabled={usedPlayers.has(pl.id)}>{pl.gameName}</option>
+                        ))}
+                      </select>
+                      {showStats && (
+                        <span className="pick-stats">
+                          {(['kills', 'deaths', 'assists', 'cs'] as const).map(k => (
+                            <input key={k} type="number" min={0} inputMode="numeric" aria-label={`${label} pick ${i + 1} ${k}`}
+                                   placeholder={k === 'cs' ? 'CS' : k[0].toUpperCase()} value={p[k]}
+                                   onChange={e => update({ [k]: e.target.value } as Partial<Slot>)} />
+                          ))}
+                        </span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
+            </section>
+          )
+        })}
+      </div>
+
+      <label className="check">
+        <input type="checkbox" checked={showStats} onChange={e => setShowStats(e.target.checked)} />
+        Add K/D/A and CS for each pick (used in players’ champion stats)
+      </label>
+
+      <fieldset className="winner">
+        <legend>Result</legend>
+        <button type="button" className={'win-btn blue'} aria-pressed={winner === 'BLUE'} onClick={() => setWinner('BLUE')}>
+          {teamName(blue.teamId) || 'Blue'} won
+        </button>
+        <button type="button" className={'win-btn red'} aria-pressed={winner === 'RED'} onClick={() => setWinner('RED')}>
+          {teamName(red.teamId) || 'Red'} won
+        </button>
+        {winner && <button type="button" className="btn ghost small" onClick={() => setWinner(null)}>Clear result</button>}
+      </fieldset>
+
+      <label className="field">
+        <span>Notes</span>
+        <textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} maxLength={2000}
+                  placeholder="e.g. they first-picked K'Sante on blue again, jungler invaded level 1" />
+      </label>
+
+      {error && <p className="error-box" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="btn" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save draft'}</button>
+        {editingId && <button type="button" className="btn danger" onClick={remove}>Delete draft</button>}
+      </div>
+    </form>
+  )
+}
+
+/** Changing a side's team: keep champions and roles, drop player links (they belonged to the old team). */
+function emptySideKeep(s: SideState): SideState {
+  return { ...s, picks: s.picks.map(p => ({ ...p, playerId: '' })) }
+}
+
+function autoAssign(s: SideState, roster: Player[]): SideState {
+  const used = new Set(s.picks.map(p => p.playerId).filter(Boolean))
+  let changed = false
+  const picks = s.picks.map(p => {
+    if (p.playerId || !p.role) return p
+    const match = roster.find(pl => pl.role === p.role && !used.has(pl.id))
+    if (!match) return p
+    used.add(match.id)
+    changed = true
+    return { ...p, playerId: match.id }
+  })
+  return changed ? { ...s, picks } : s
+}
