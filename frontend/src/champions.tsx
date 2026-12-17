@@ -10,6 +10,10 @@ interface ChampionData {
   list: Champion[]
   find: (idOrName: string | null | undefined) => Champion | null
   icon: (id: string) => string | null
+  /** Wide splash art (1215x717), good for banners. */
+  splash: (id: string) => string
+  /** Tall loading-screen art (308x560), good for pick slots. */
+  loading: (id: string) => string
   name: (id: string | null | undefined) => string
 }
 
@@ -51,6 +55,8 @@ export function ChampionProvider({ children }: { children: ReactNode }) {
         const c = find(id)
         return version && c ? `${DDRAGON}/cdn/${version}/img/champion/${c.id}.png` : null
       },
+      splash: (id: string) => `${DDRAGON}/cdn/img/champion/splash/${find(id)?.id ?? id}_0.jpg`,
+      loading: (id: string) => `${DDRAGON}/cdn/img/champion/loading/${find(id)?.id ?? id}_0.jpg`,
       name: (id) => (id ? find(id)?.name ?? id : ''),
     }
   }, [version, list])

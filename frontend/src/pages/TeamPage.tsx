@@ -36,11 +36,12 @@ export default function TeamPage() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head team-head">
         <div>
+          <span className={'team-badge ' + (team.ours ? 'ours' : 'opp')}>{team.ours ? 'Your team' : 'Opponent'}</span>
           <h1>{team.name}</h1>
           <p className="muted">
-            {team.ours ? 'Your team' : 'Opponent'}, {team.players.length} {team.players.length === 1 ? 'player' : 'players'}
+            {team.players.length} {team.players.length === 1 ? 'player' : 'players'}
             {team.notes && <> — {team.notes}</>}
           </p>
         </div>
@@ -164,7 +165,7 @@ function DraftStatsTab({ team }: { team: TeamDetail }) {
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">Champion</th><th scope="col" className="r">Presence</th>
+                <th scope="col">Champion</th><th scope="col">Presence</th>
                 <th scope="col" className="r">Picked</th><th scope="col" className="r">Banned by them</th>
                 <th scope="col" className="r">Banned against</th>
               </tr>
@@ -173,7 +174,12 @@ function DraftStatsTab({ team }: { team: TeamDetail }) {
               {s.presence.slice(0, 15).map(p => (
                 <tr key={p.champion}>
                   <td><ChampName id={p.champion} /></td>
-                  <td className="r strong">{pct(p.presence)}</td>
+                  <td>
+                    <span className="presence">
+                      <span className="presence-bar" aria-hidden="true"><span style={{ width: `${p.presence}%` }} /></span>
+                      <span className="strong">{pct(p.presence)}</span>
+                    </span>
+                  </td>
                   <td className="r">{p.picks || ''}</td>
                   <td className="r">{p.bans || ''}</td>
                   <td className="r">{p.bansAgainst || ''}</td>

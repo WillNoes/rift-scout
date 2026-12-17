@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
 import { useChampions } from '../champions'
+import { ChampArt } from '../components/ChampArt'
 import { ChampIcon, ChampName } from '../components/ChampIcon'
 import { SourceFilter } from '../components/SourceFilter'
 import { useSync } from '../components/Sync'
@@ -31,6 +32,7 @@ export default function PlayerPage() {
   if (error) return <p className="error-box">{error}</p>
   if (!data) return <p className="loading">Loading…</p>
   const p = data.player
+  const main = data.champions[0]?.champion
   const opgg = `https://op.gg/lol/summoners/euw/${encodeURIComponent(p.gameName)}-${encodeURIComponent(p.tagLine)}`
 
   const th = (key: SortKey, label: string) => (
@@ -41,29 +43,30 @@ export default function PlayerPage() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>{p.gameName}<span className="tag">#{p.tagLine}</span></h1>
-          <p className="muted">
-            {p.role ? ROLE_LABEL[p.role] : 'No role set'} for <Link to={`/teams/${p.teamId}`}>{p.teamName}</Link>.
-            {' '}Solo/Duo {rankText(p.solo)}{p.solo?.wins != null && ` (${p.solo.wins}W ${p.solo.losses}L)`}.
-            {' '}Flex {rankText(p.flex)}.
-          </p>
-          <p className="muted small">
-            Synced {timeAgo(p.lastSyncedAt)}. {p.lastSyncError && <span className="error-text">{p.lastSyncError}</span>}
-          </p>
-        </div>
-        <div className="actions">
-          <button type="button" className="btn" disabled={status?.running} onClick={() => start(() => api.syncPlayer(p.id))}>
-            {status?.running ? 'Syncing…' : 'Sync player'}
-          </button>
-          <a className="btn ghost" href={opgg} target="_blank" rel="noreferrer">Open op.gg</a>
+      <header className="hero">
+        {main && <ChampArt key={main} id={main} kind="splash" className="hero-splash" />}
+        <div className="hero-content">
+          <span className="role-tag">
+            {p.role ? ROLE_LABEL[p.role] : 'No role set'} for <Link to={`/teams/${p.teamId}`}>{p.teamName}</Link>
+          </span>
+          <h1 className="hero-name">{p.gameName}<span className="tag">#{p.tagLine}</span></h1>
+          <dl className="hero-facts">
+            <div><dt>Solo/Duo</dt><dd>{rankText(p.solo)}</dd>{p.solo?.wins != null && <dd className="muted">{p.solo.wins}W {p.solo.losses}L</dd>}</div>
+            <div><dt>Flex</dt><dd>{rankText(p.flex)}</dd></div>
+            <div><dt>Games counted</dt><dd>{data.games}</dd><dd className="muted">{pct(data.winRate)} win rate</dd></div>
+            <div><dt>Synced</dt><dd>{timeAgo(p.lastSyncedAt)}</dd>{p.lastSyncError && <dd className="error-text">{p.lastSyncError}</dd>}</div>
+          </dl>
+          <div className="actions">
+            <button type="button" className="btn" disabled={status?.running} onClick={() => start(() => api.syncPlayer(p.id))}>
+              {status?.running ? 'Syncing…' : 'Sync player'}
+            </button>
+            <a className="btn ghost" href={opgg} target="_blank" rel="noreferrer">Open op.gg</a>
+          </div>
         </div>
       </header>
 
       <div className="toolbar">
         <SourceFilter value={sources} onChange={setSources} />
-        <span className="muted">{data.games} games, {pct(data.winRate)} win rate</span>
       </div>
 
       {rows.length ? (
