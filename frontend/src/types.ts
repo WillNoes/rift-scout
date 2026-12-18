@@ -45,9 +45,17 @@ export interface Draft {
   blueTeamId: number | null; blueTeamName: string; blueLabel: string | null
   redTeamId: number | null; redTeamName: string; redLabel: string | null
   winner: Side | null; durationMin: number | null; notes: string | null; picks: Pick[]; bans: Ban[]
+  series: SeriesRef | null; gameNumber: number | null
 }
-export type DraftInput = Omit<Draft, 'id' | 'blueTeamName' | 'redTeamName' | 'picks'> & {
+export type SeriesFormat = 'BEST_OF' | 'FIXED'
+export interface SeriesRef { id: number; format: SeriesFormat; games: number; fearless: boolean; label: string }
+export interface Series extends SeriesRef { finished: boolean; nextGameNumber: number; drafts: Draft[] }
+export interface NewSeries { format: SeriesFormat; games: number; fearless: boolean }
+export type DraftInput = Omit<Draft, 'id' | 'blueTeamName' | 'redTeamName' | 'picks' | 'series' | 'gameNumber'> & {
   picks: Omit<Pick, 'playerName'>[]
+  seriesId?: number | null
+  newSeries?: NewSeries | null
+  gameNumber?: number | null
 }
 
 export interface ChampCount { champion: string; count: number; wins: number; winRate: number }

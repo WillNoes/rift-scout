@@ -3,6 +3,7 @@ package dk.willnoes.riftscout.web;
 import dk.willnoes.riftscout.model.DraftType;
 import dk.willnoes.riftscout.model.GameSource;
 import dk.willnoes.riftscout.model.Role;
+import dk.willnoes.riftscout.model.SeriesFormat;
 import dk.willnoes.riftscout.model.Side;
 import dk.willnoes.riftscout.stats.ChampionStats;
 import jakarta.validation.Valid;
@@ -72,7 +73,21 @@ public final class ApiDtos {
     public record DraftDto(long id, LocalDate playedAt, String patch, DraftType type,
                            Long blueTeamId, String blueTeamName, String blueLabel,
                            Long redTeamId, String redTeamName, String redLabel,
-                           Side winner, Integer durationMin, String notes, List<PickDto> picks, List<BanDto> bans) {
+                           Side winner, Integer durationMin, String notes, List<PickDto> picks, List<BanDto> bans,
+                           SeriesRef series, Integer gameNumber) {
+    }
+
+    /** label is e.g. "Bo3 fearless" or "3 games". */
+    public record SeriesRef(long id, SeriesFormat format, int games, boolean fearless, String label) {
+    }
+
+    /** finished = no more games will be played (someone won the Bo, or all fixed games are in). */
+    public record SeriesDto(long id, SeriesFormat format, int games, boolean fearless, String label,
+                            boolean finished, int nextGameNumber, List<DraftDto> drafts) {
+    }
+
+    /** Start a series with this draft as game 1. Single games: leave newSeries out. */
+    public record NewSeries(@NotNull SeriesFormat format, @Min(1) @Max(7) int games, boolean fearless) {
     }
 
     public record PickDto(Side side, int order, Role role, String champion, Long playerId, String playerName,
@@ -94,7 +109,10 @@ public final class ApiDtos {
             @Min(1) @Max(120) Integer durationMin,
             @Size(max = 2000) String notes,
             @NotNull @Size(max = 10) List<@Valid PickInput> picks,
-            @NotNull @Size(max = 10) List<@Valid BanInput> bans
+            @NotNull @Size(max = 10) List<@Valid BanInput> bans,
+            Long seriesId,                   // add this draft as the next game of an existing series
+            @Valid NewSeries newSeries,      // or start a new series with it
+            @Min(1) @Max(7) Integer gameNumber
     ) {
     }
 

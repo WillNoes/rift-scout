@@ -49,6 +49,14 @@ public class Draft {
     private String blueLabel;
     private String redLabel;
 
+    /** Null for a standalone game. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "series_id")
+    private Series series;
+
+    /** 1-based game number within the series; null for a standalone game. */
+    private Integer gameNumber;
+
     @Enumerated(EnumType.STRING)
     private Side winner;
 
@@ -107,6 +115,22 @@ public class Draft {
         String label = side == Side.BLUE ? blueLabel : redLabel;
         if (t != null) return t.getName();
         return label == null || label.isBlank() ? "Enemy" : label;
+    }
+
+    public Series getSeries() { return series; }
+    public void setSeries(Series series) { this.series = series; }
+    public Integer getGameNumber() { return gameNumber; }
+    public void setGameNumber(Integer gameNumber) { this.gameNumber = gameNumber; }
+
+    /** Standalone games count as game 1 (every champion is available). */
+    public int effectiveGameNumber() {
+        return gameNumber == null ? 1 : gameNumber;
+    }
+
+    /** Stable id of the team on a side, for comparing across games: "team:3" or "enemy". */
+    public String sideKey(Side side) {
+        Team t = side == Side.BLUE ? blueTeam : redTeam;
+        return t == null ? "enemy" : "team:" + t.getId();
     }
 
     public Side getWinner() { return winner; }

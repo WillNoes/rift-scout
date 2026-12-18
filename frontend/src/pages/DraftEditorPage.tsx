@@ -2,9 +2,14 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { patchFromVersion, useChampions } from '../champions'
+import { LockedStrip } from '../components/LockedStrip'
 import { ChampionPicker } from '../components/ChampionPicker'
 import { useLoad } from '../hooks'
-import { ROLE_LABEL, ROLES, type Draft, type DraftInput, type DraftType, type Player, type Pick as DraftPick, type Role, type Side } from '../types'
+import { FORMAT_OPTIONS, fearlessLocks } from '../series'
+import {
+  ROLE_LABEL, ROLES, type Draft, type DraftInput, type DraftType, type NewSeries, type Player, type Pick as DraftPick,
+  type Role, type Series, type SeriesFormat, type Side,
+} from '../types'
 
 /** 'enemy' = a team you don't track (random scrim opponent). */
 type SideTeam = number | 'enemy'
@@ -46,6 +51,7 @@ export default function DraftEditorPage() {
   const params = useParams()
   const editingId = params.id ? Number(params.id) : null
   const [search] = useSearchParams()
+  const seriesParam = Number(search.get('series')) || null // adding the next game of this series
   const navigate = useNavigate()
   const champs = useChampions()
   const { data: teams } = useLoad(api.teams, [])
@@ -58,10 +64,14 @@ export default function DraftEditorPage() {
   const [notes, setNotes] = useState('')
   const [blue, setBlue] = useState<SideState>(emptySide('enemy'))
   const [red, setRed] = useState<SideState>(emptySide('enemy'))
-  const [defaultsSet, setDefaultsSet] = useState(editingId !== null)
+  const [defaultsSet, setDefaultsSet] = useState(editingId !== null || seriesParam !== null)
+  const [formatChoice, setFormatChoice] = useState<string>('single') // new series: 'BEST_OF:3' etc.
+  const [fearless, setFearless] = useState(true)
+  const [series, setSeries] = useState<Series | null>(null)
+  const [gameNumber, setGameNumber] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [loaded, setLoaded] = useState(editingId === null)
+  const [loaded, setLoaded] = useState(editingId === null && seriesParam === null)
 
   // Load an existing draft
   useEffect(() => {
@@ -70,9 +80,28 @@ export default function DraftEditorPage() {
       setPlayedAt(d.playedAt); setPatch(d.patch ?? ''); setType(d.type)
       setDuration(d.durationMin); setWinner(d.winner); setNotes(d.notes ?? '')
       setBlue(fromDraft(d, 'BLUE')); setRed(fromDraft(d, 'RED'))
+      setGameNumber(d.gameNumber ?? 1)
+      if (d.series) return api.series(d.series.id).then(setSeries)
+    }).then(() => setLoaded(true)).catch(e => setError((e as Error).message))
+  }, [editingId])
+
+  // Next game of a series: same teams and patch as the last game; you swap sides if needed
+  useEffect(() => {
+    if (editingId !== null || seriesParam === null) return
+    api.series(seriesParam).then(s => {
+      setSeries(s)
+      setGameNumber(s.nextGameNumber)
+      const last = [...s.drafts].sort((a, b) => (b.gameNumber ?? 1) - (a.gameNumber ?? 1))[0]
+      if (last) {
+        setType(last.type); setPatch(last.patch ?? ''); setPlayedAt(last.playedAt)
+        setBlue({ ...emptySide(last.blueTeamId ?? 'enemy'), label: last.blueLabel ?? '' })
+        setRed({ ...emptySide(last.redTeamId ?? 'enemy'), label: last.redLabel ?? '' })
+      }
       setLoaded(true)
     }).catch(e => setError((e as Error).message))
-  }, [editingId])
+  }, [editingId, seriesParam])
+
+  const locks = useMemo(() => fearlessLocks(series, gameNumber), [series, gameNumber])
 
   // New draft: your team on blue; red is the opponent from ?team=, otherwise just "enemy"
   useEffect(() => {
@@ -124,7 +153,15 @@ export default function DraftEditorPage() {
       label: s.teamId === 'enemy' ? (s.label.trim() || null) : null,
     })
     const b = sideInput(blue), r = sideInput(red)
+    let newSeries: NewSeries | null = null
+    if (editingId === null && !series && formatChoice !== 'single') {
+      const [format, games] = formatChoice.split(':')
+      newSeries = { format: format as SeriesFormat, games: Number(games), fearless }
+    }
     const input: DraftInput = {
+      seriesId: editingId === null && series ? series.id : null,
+      gameNumber: editingId === null && series ? gameNumber : null,
+      newSeries,
       playedAt, patch: patch || null, type,
       blueTeamId: b.teamId, blueLabel: b.label, redTeamId: r.teamId, redLabel: r.label,
       winner, durationMin: duration, notes: notes || null,
@@ -161,8 +198,11 @@ export default function DraftEditorPage() {
     <form className="page draft-editor" onSubmit={submit}>
       <header className="page-head">
         <div>
-          <h1>{editingId ? 'Edit draft' : 'Add draft'}</h1>
-          <p className="muted">Picks are numbered in the order each side locked them in. Only the champions are required.</p>
+          <h1>{series ? `Game ${gameNumber}` : editingId ? 'Edit draft' : 'Add draft'}</h1>
+          <p className="muted">
+            {series ? <>Part of a {series.label} series. </> : null}
+            Picks are numbered in the order each side locked them in. Only the champions are required.
+          </p>
         </div>
       </header>
 
@@ -179,8 +219,25 @@ export default function DraftEditorPage() {
         <label className="field"><span>Patch</span>
           <input value={patch} onChange={e => setPatch(e.target.value)} placeholder="15.24" maxLength={20} size={8} />
         </label>
+        {editingId === null && !series && (
+          <>
+            <label className="field"><span>Format</span>
+              <select value={formatChoice} onChange={e => setFormatChoice(e.target.value)}>
+                {FORMAT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </label>
+            {formatChoice !== 'single' && (
+              <label className="check inline-check">
+                <input type="checkbox" checked={fearless} onChange={e => setFearless(e.target.checked)} />
+                Fearless
+              </label>
+            )}
+          </>
+        )}
         <button type="button" className="btn ghost swap-btn" onClick={swapSides}>Swap sides</button>
       </div>
+
+      {locks.size > 0 && <LockedStrip locks={locks} />}
 
       <div className="board">
         {(['BLUE', 'RED'] as Side[]).map(side => {
@@ -227,7 +284,7 @@ export default function DraftEditorPage() {
                   return (
                     <li key={i} className="pick-row">
                       <span className="pick-no" aria-hidden="true">{side[0]}{i + 1}</span>
-                      <ChampionPicker label={`${label} pick ${i + 1}`} value={p.champion} taken={taken}
+                      <ChampionPicker label={`${label} pick ${i + 1}`} value={p.champion} taken={taken} locked={locks}
                                       onChange={c => update({ champion: c })} />
                       <select aria-label={`${label} pick ${i + 1} role`} value={p.role}
                               onChange={e => {

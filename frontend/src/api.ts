@@ -1,5 +1,5 @@
 import type {
-  Draft, DraftInput, DraftType, GameSource, Player, PlayerStats, Role, Settings, SyncStatus,
+  Draft, DraftInput, DraftType, GameSource, Player, PlayerStats, Role, Series, Settings, SyncStatus,
   TeamDetail, TeamDraftStats, TeamOverview, TeamSummary,
 } from './types'
 
@@ -38,10 +38,11 @@ export const api = {
   createTeam: (name: string, ours: boolean, notes?: string) => request<TeamDetail>('POST', '/teams', { name, ours, notes }),
   updateTeam: (id: number, name: string, notes: string | null) => request<TeamDetail>('PUT', `/teams/${id}`, { name, notes }),
   deleteTeam: (id: number) => request<void>('DELETE', `/teams/${id}`),
-  teamOverview: (id: number, sources: GameSource[]) =>
-    request<TeamOverview>('GET', `/teams/${id}/overview${qs({ sources: sources.join(','), top: 6 })}`),
-  teamDraftStats: (id: number, type: DraftType | '', last: number | '') =>
-    request<TeamDraftStats>('GET', `/teams/${id}/draft-stats${qs({ type, last })}`),
+  teamOverview: (id: number, sources: GameSource[], top = 6) =>
+    request<TeamOverview>('GET', `/teams/${id}/overview${qs({ sources: sources.join(','), top })}`),
+  teamDraftStats: (id: number, type: DraftType | '', last: number | '', game: number | '' = '') =>
+    request<TeamDraftStats>('GET', `/teams/${id}/draft-stats${qs({ type, last, game })}`),
+  series: (id: number) => request<Series>('GET', `/series/${id}`),
 
   addPlayer: (teamId: number, riotId: string, role: Role | null) =>
     request<Player>('POST', `/teams/${teamId}/players`, { riotId, role }),

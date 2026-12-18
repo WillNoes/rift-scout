@@ -6,13 +6,14 @@ interface Props {
   value: string
   onChange: (championId: string) => void
   taken?: Set<string>          // champions already used elsewhere in the draft
+  locked?: Map<string, number> // fearless: champion -> earlier game it was picked in
   placeholder?: string
   label: string                // for screen readers, e.g. "Blue pick 1"
   compact?: boolean
 }
 
 /** Type-to-search champion box with icons. Arrow keys + Enter to choose, Escape to close. */
-export function ChampionPicker({ value, onChange, taken, placeholder = 'Champion', label, compact }: Props) {
+export function ChampionPicker({ value, onChange, taken, locked, placeholder = 'Champion', label, compact }: Props) {
   const champs = useChampions()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -43,7 +44,9 @@ export function ChampionPicker({ value, onChange, taken, placeholder = 'Champion
     setOpen(false)
   }
 
-  const isTaken = (id: string) => !!taken?.has(id.toLowerCase()) && id.toLowerCase() !== value.toLowerCase()
+  const lockedIn = (id: string) => (id.toLowerCase() !== value.toLowerCase() ? locked?.get(id.toLowerCase()) : undefined)
+  const isTaken = (id: string) =>
+    (!!taken?.has(id.toLowerCase()) && id.toLowerCase() !== value.toLowerCase()) || lockedIn(id) !== undefined
 
   return (
     <div className={'picker' + (compact ? ' compact' : '')} ref={wrap}>
@@ -95,6 +98,7 @@ export function ChampionPicker({ value, onChange, taken, placeholder = 'Champion
             >
               <ChampIcon id={c.id} size={24} dim={isTaken(c.id)} />
               <span>{c.name}</span>
+              {lockedIn(c.id) !== undefined && <span className="lock-tag">Game {lockedIn(c.id)}</span>}
             </li>
           ))}
           {!matches.length && <li className="picker-empty">{champs.list.length ? 'No champion matches' : 'Champion list could not load'}</li>}

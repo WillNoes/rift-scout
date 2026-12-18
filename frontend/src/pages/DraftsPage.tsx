@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { DraftCard } from '../components/DraftCard'
+import { DraftList } from '../components/DraftList'
 import { useLoad } from '../hooks'
 
 export default function DraftsPage() {
@@ -29,9 +29,7 @@ export default function DraftsPage() {
       </div>
       {error && <p className="error-box">{error}</p>}
       {drafts && !drafts.length && <p className="empty">No drafts yet. <Link to="/drafts/new">Add your first one</Link> after your next scrim.</p>}
-      <div className="draft-list">
-        {drafts?.map(d => <DraftCard key={d.id} draft={d} focusTeamId={teamId || teams?.find(t => t.ours)?.id} />)}
-      </div>
+      {drafts && <DraftList drafts={drafts} focusTeamId={teamId || teams?.find(t => t.ours)?.id} />}
     </div>
   )
 }

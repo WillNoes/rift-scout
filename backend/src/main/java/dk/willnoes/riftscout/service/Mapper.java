@@ -2,7 +2,9 @@ package dk.willnoes.riftscout.service;
 
 import dk.willnoes.riftscout.domain.Draft;
 import dk.willnoes.riftscout.domain.Player;
+import dk.willnoes.riftscout.domain.Series;
 import dk.willnoes.riftscout.domain.Team;
+import dk.willnoes.riftscout.stats.SeriesRules;
 import dk.willnoes.riftscout.model.Side;
 import dk.willnoes.riftscout.stats.DraftRecord;
 import dk.willnoes.riftscout.web.ApiDtos.BanDto;
@@ -10,6 +12,8 @@ import dk.willnoes.riftscout.web.ApiDtos.DraftDto;
 import dk.willnoes.riftscout.web.ApiDtos.PickDto;
 import dk.willnoes.riftscout.web.ApiDtos.PlayerDto;
 import dk.willnoes.riftscout.web.ApiDtos.RankDto;
+import dk.willnoes.riftscout.web.ApiDtos.SeriesDto;
+import dk.willnoes.riftscout.web.ApiDtos.SeriesRef;
 
 import java.util.List;
 
@@ -42,7 +46,23 @@ final class Mapper {
         return new DraftDto(d.getId(), d.getPlayedAt(), d.getPatch(), d.getType(),
                 d.getBlueTeam() == null ? null : d.getBlueTeam().getId(), d.displayName(Side.BLUE), d.getBlueLabel(),
                 d.getRedTeam() == null ? null : d.getRedTeam().getId(), d.displayName(Side.RED), d.getRedLabel(),
-                d.getWinner(), d.getDurationMin(), d.getNotes(), picks, bans);
+                d.getWinner(), d.getDurationMin(), d.getNotes(), picks, bans,
+                d.getSeries() == null ? null : seriesRef(d.getSeries()), d.getGameNumber());
+    }
+
+    static SeriesRef seriesRef(Series s) {
+        return new SeriesRef(s.getId(), s.getFormat(), s.getGames(), s.isFearless(), s.describe());
+    }
+
+    static SeriesDto series(Series s) {
+        List<Draft> games = s.getDrafts();
+        List<String> winners = games.stream()
+                .map(d -> d.getWinner() == null ? null : d.sideKey(d.getWinner()))
+                .toList();
+        boolean finished = SeriesRules.finished(s.getFormat(), s.getGames(), games.size(), winners);
+        int next = games.stream().mapToInt(Draft::effectiveGameNumber).max().orElse(0) + 1;
+        return new SeriesDto(s.getId(), s.getFormat(), s.getGames(), s.isFearless(), s.describe(),
+                finished, next, games.stream().map(Mapper::draft).toList());
     }
 
     static DraftRecord record(Draft d) {

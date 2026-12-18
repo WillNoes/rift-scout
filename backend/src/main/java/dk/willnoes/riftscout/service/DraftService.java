@@ -4,15 +4,20 @@ import dk.willnoes.riftscout.domain.Draft;
 import dk.willnoes.riftscout.domain.DraftBan;
 import dk.willnoes.riftscout.domain.DraftPick;
 import dk.willnoes.riftscout.domain.Player;
+import dk.willnoes.riftscout.domain.Series;
 import dk.willnoes.riftscout.domain.Team;
+import dk.willnoes.riftscout.model.SeriesFormat;
 import dk.willnoes.riftscout.model.Side;
 import dk.willnoes.riftscout.repo.DraftRepository;
 import dk.willnoes.riftscout.repo.PlayerRepository;
+import dk.willnoes.riftscout.repo.SeriesRepository;
 import dk.willnoes.riftscout.repo.TeamRepository;
 import dk.willnoes.riftscout.web.ApiDtos.BanInput;
 import dk.willnoes.riftscout.web.ApiDtos.DraftDto;
 import dk.willnoes.riftscout.web.ApiDtos.DraftRequest;
 import dk.willnoes.riftscout.web.ApiDtos.PickInput;
+import dk.willnoes.riftscout.web.ApiDtos.SeriesDto;
+import dk.willnoes.riftscout.stats.SeriesRules;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -28,11 +34,18 @@ public class DraftService {
     private final DraftRepository drafts;
     private final TeamRepository teams;
     private final PlayerRepository players;
+    private final SeriesRepository seriesRepo;
 
-    public DraftService(DraftRepository drafts, TeamRepository teams, PlayerRepository players) {
+    public DraftService(DraftRepository drafts, TeamRepository teams, PlayerRepository players, SeriesRepository seriesRepo) {
         this.drafts = drafts;
         this.teams = teams;
         this.players = players;
+        this.seriesRepo = seriesRepo;
+    }
+
+    @Transactional(readOnly = true)
+    public SeriesDto getSeries(long id) {
+        return Mapper.series(seriesRepo.findById(id).orElseThrow(() -> new NotFoundException("Series " + id + " not found")));
     }
 
     @Transactional(readOnly = true)
@@ -49,8 +62,31 @@ public class DraftService {
     @Transactional
     public DraftDto create(DraftRequest req) {
         Draft d = new Draft();
+        attachSeries(d, req);
         apply(d, req);
-        return Mapper.draft(drafts.save(d));
+        Draft saved = drafts.save(d);
+        if (saved.getSeries() != null) saved.getSeries().getDrafts().add(saved);
+        return Mapper.draft(saved);
+    }
+
+    /** New drafts only: join an existing series as its next game, or start a new one as game 1. */
+    private void attachSeries(Draft d, DraftRequest req) {
+        if (req.seriesId() != null) {
+            Series s = seriesRepo.findById(req.seriesId())
+                    .orElseThrow(() -> new NotFoundException("Series " + req.seriesId() + " not found"));
+            int next = s.getDrafts().stream().mapToInt(Draft::effectiveGameNumber).max().orElse(0) + 1;
+            int n = req.gameNumber() != null ? req.gameNumber() : next;
+            if (n > s.getGames()) throw new BadRequestException("This series is " + s.describe() + ", so there's no game " + n);
+            if (s.getDrafts().stream().anyMatch(x -> x.effectiveGameNumber() == n)) {
+                throw new BadRequestException("Game " + n + " of this series is already saved");
+            }
+            d.setSeries(s);
+            d.setGameNumber(n);
+        } else if (req.newSeries() != null && !(req.newSeries().format() == SeriesFormat.BEST_OF && req.newSeries().games() <= 1)) {
+            Series s = seriesRepo.save(new Series(req.newSeries().format(), req.newSeries().games(), req.newSeries().fearless()));
+            d.setSeries(s);
+            d.setGameNumber(1);
+        }
     }
 
     @Transactional
@@ -62,7 +98,11 @@ public class DraftService {
 
     @Transactional
     public void delete(long id) {
-        drafts.delete(find(id));
+        Draft d = find(id);
+        Series s = d.getSeries();
+        if (s != null) s.getDrafts().remove(d);
+        drafts.delete(d);
+        if (s != null && s.getDrafts().isEmpty()) seriesRepo.delete(s);
     }
 
     private void apply(Draft d, DraftRequest req) {
@@ -78,6 +118,7 @@ public class DraftService {
                 : teams.findById(req.redTeamId()).orElseThrow(() -> new NotFoundException("Red team not found"));
 
         validate(req);
+        checkFearless(d, req);
 
         d.setPlayedAt(req.playedAt());
         d.setPatch(blankToNull(req.patch()));
@@ -136,6 +177,25 @@ public class DraftService {
             }
             if (!champions.add(b.champion().trim().toLowerCase(Locale.ROOT))) {
                 throw new BadRequestException(b.champion() + " is both banned and picked, or banned twice");
+            }
+        }
+    }
+
+    /** Fearless: champions picked (by either team) in earlier games of the series can't be picked again. */
+    private static void checkFearless(Draft d, DraftRequest req) {
+        Series s = d.getSeries();
+        if (s == null || !s.isFearless()) return;
+        List<SeriesRules.PlayedGame> others = s.getDrafts().stream()
+                .filter(x -> x != d && (d.getId() == null || !d.getId().equals(x.getId())))
+                .map(x -> new SeriesRules.PlayedGame(x.effectiveGameNumber(),
+                        x.getPicks().stream().map(DraftPick::getChampion).toList()))
+                .toList();
+        Map<String, Integer> locked = SeriesRules.fearlessLocks(others, d.effectiveGameNumber());
+        for (PickInput p : req.picks()) {
+            Integer game = locked.get(SeriesRules.key(p.champion()));
+            if (game != null) {
+                throw new BadRequestException(p.champion() + " was picked in game " + game
+                        + ", so fearless locks it for the rest of the series");
             }
         }
     }

@@ -81,11 +81,15 @@ public class TeamController {
         return stats.teamOverview(id, sources, Math.max(1, Math.min(20, top)));
     }
 
-    /** Pick/ban tendencies. type = SCRIM or OFFICIAL (default: both); last = only the N most recent drafts. */
+    /**
+     * Pick/ban tendencies. type = SCRIM or OFFICIAL (default: both); last = only the N most recent drafts;
+     * game = only game N of series (standalone games count as game 1).
+     */
     @GetMapping("/{id}/draft-stats")
     public TeamDraftStats draftStats(@PathVariable long id,
                                      @RequestParam(required = false) DraftType type,
-                                     @RequestParam(required = false) Integer last) {
-        return stats.teamDraftStats(id, type, last);
+                                     @RequestParam(required = false) Integer last,
+                                     @RequestParam(required = false) Integer game) {
+        return stats.teamDraftStats(id, type, last, game);
     }
 }

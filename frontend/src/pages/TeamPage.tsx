@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { useChampions } from '../champions'
 import { ChampIcon, ChampName } from '../components/ChampIcon'
-import { DraftCard } from '../components/DraftCard'
+import { DraftList } from '../components/DraftList'
+import { FearlessPlanner } from '../components/FearlessPlanner'
 import { RosterCard } from '../components/RosterCard'
 import { RosterTable } from '../components/RosterTable'
 import { SourceFilter } from '../components/SourceFilter'
@@ -16,9 +17,10 @@ import {
   ROLE_LABEL, ROLES, type ChampCount, type DraftType, type GameSource, type Player, type Role, type TeamDetail,
 } from '../types'
 
-type Tab = 'pools' | 'drafts-stats' | 'drafts' | 'players'
+type Tab = 'pools' | 'fearless' | 'drafts-stats' | 'drafts' | 'players'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'pools', label: 'Champion pools' },
+  { id: 'fearless', label: 'Fearless planner' },
   { id: 'drafts-stats', label: 'Pick & ban stats' },
   { id: 'drafts', label: 'Drafts' },
   { id: 'players', label: 'Players' },
@@ -56,6 +58,7 @@ export default function TeamPage() {
       </div>
 
       {tab === 'pools' && <PoolsTab teamId={team.id} finishedCount={finishedCount} />}
+      {tab === 'fearless' && <FearlessPlanner team={team} />}
       {tab === 'drafts-stats' && <DraftStatsTab team={team} />}
       {tab === 'drafts' && <DraftsTab teamId={team.id} />}
       {tab === 'players' && <PlayersTab team={team} onChange={reload} />}
@@ -101,7 +104,8 @@ function PoolsTab({ teamId, finishedCount }: { teamId: number; finishedCount: nu
 function DraftStatsTab({ team }: { team: TeamDetail }) {
   const [type, setType] = useState<DraftType | ''>('')
   const [last, setLast] = useState<number | ''>('')
-  const { data: s, error } = useLoad(() => api.teamDraftStats(team.id, type, last), [team.id, type, last])
+  const [game, setGame] = useState<number | ''>('')
+  const { data: s, error } = useLoad(() => api.teamDraftStats(team.id, type, last, game), [team.id, type, last, game])
   const champs = useChampions()
 
   return (
@@ -124,9 +128,18 @@ function DraftStatsTab({ team }: { team: TeamDetail }) {
             <option value="20">Last 20</option>
           </select>
         </label>
+        <label className="field inline">
+          <span>Game</span>
+          <select value={game} onChange={e => setGame(e.target.value ? Number(e.target.value) : '')}>
+            <option value="">All games</option>
+            <option value="1">Game 1 (and single games)</option>
+            {[2, 3, 4, 5].map(n => <option key={n} value={n}>Game {n} of a series</option>)}
+          </select>
+        </label>
       </div>
       {error && <p className="error-box">{error}</p>}
-      {s && s.games === 0 && (
+      {s && s.games === 0 && (type || last || game) && <p className="empty">No drafts match these filters.</p>}
+      {s && s.games === 0 && !(type || last || game) && (
         <p className="empty">
           No drafts with {team.name} yet. <Link to={`/drafts/new?team=${team.id}`}>Add the first one</Link> to see what they pick and ban.
         </p>
@@ -237,7 +250,7 @@ function DraftsTab({ teamId }: { teamId: number }) {
   if (error) return <p className="error-box">{error}</p>
   if (!data) return <p className="loading">Loading…</p>
   if (!data.length) return <p className="empty">No drafts yet. <Link to={`/drafts/new?team=${teamId}`}>Add one</Link>.</p>
-  return <div className="draft-list">{data.map(d => <DraftCard key={d.id} draft={d} focusTeamId={teamId} />)}</div>
+  return <DraftList drafts={data} focusTeamId={teamId} />
 }
 
 // ---------------- players (manage) ----------------

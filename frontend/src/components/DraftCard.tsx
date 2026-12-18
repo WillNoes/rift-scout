@@ -40,6 +40,7 @@ export function DraftCard({ draft, focusTeamId }: { draft: Draft; focusTeamId?: 
   return (
     <Link to={`/drafts/${draft.id}`} className="draft-card">
       <div className="dc-meta">
+        {draft.gameNumber && <span className="dc-game">Game {draft.gameNumber}</span>}
         <span>{shortDate(draft.playedAt)}</span>
         <span>{draft.type === 'SCRIM' ? 'Scrim' : 'Official'}</span>
         {draft.patch && <span>Patch {draft.patch}</span>}

@@ -91,10 +91,12 @@ public class StatsService {
     }
 
     @Transactional(readOnly = true)
-    public TeamDraftStats teamDraftStats(long teamId, DraftType type, Integer lastN) {
+    /** game = only that game number of series (standalone games count as game 1); null = all games. */
+    public TeamDraftStats teamDraftStats(long teamId, DraftType type, Integer lastN, Integer game) {
         teamService.find(teamId);
         List<DraftRecord> records = drafts.findByTeam(teamId).stream()
                 .filter(d -> type == null || d.getType() == type)
+                .filter(d -> game == null || d.effectiveGameNumber() == game)
                 .limit(lastN == null || lastN <= 0 ? Long.MAX_VALUE : lastN)
                 .map(Mapper::record)
                 .toList();

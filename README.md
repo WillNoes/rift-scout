@@ -4,6 +4,9 @@ A scouting tool for your League of Legends team:
 
 - **Champion pools.** It pulls every tracked player's Ranked Solo/Duo and Flex games from the Riot API and shows the champions they play, with games, win rate, KDA and CS/min. Scrims you enter count too. You can filter by Solo/Duo, Flex and Scrims.
 - **Pick & ban stats.** Enter the drafts from your scrims and from opponents' games you've scouted. For any team, it shows what they pick (overall, first pick and per role), what they ban, what gets banned against them, their blue/red side record, and their most contested champions.
+- **Series and fearless draft.** When adding a draft, choose Best of 3, Best of 5, 3 games or 5 games and whether it's fearless. Add the next game with **Add game N** on the Drafts page. In a fearless series, champions picked by either team in earlier games are locked: the picker shows which game took them, and the backend refuses illegal picks (bans are still free). Series end by themselves once someone wins the Bo, or when all fixed games are played.
+- **Fearless planner.** A team tab showing each player's champion pool in role order, with champions already used in the series crossed out, so you can see what everyone has left for the next game. It also works on opponents whose players you track.
+- **Stats per game number.** The pick & ban stats can be filtered to game 1, 2, 3 … of series, to see what a team prioritises while everything is still open.
 - **Scrims against random teams.** Set a side to *Enemy (not tracked)*, with an optional name, when you don't want to create a team for the opponent. The draft still counts for your team's stats.
 - **Opponent scouting.** Add an enemy team's Riot IDs to see their solo queue champion pools next to their draft history.
 
@@ -110,9 +113,10 @@ frontend/src/
 | `GET /api/teams`, `POST /api/teams`, `PUT/DELETE /api/teams/{id}` | Teams |
 | `POST /api/teams/{id}/players`, `PUT/DELETE /api/players/{id}` | Players (body: `{"riotId":"prey#rat","role":"MID"}`) |
 | `GET /api/teams/{id}/overview?sources=SOLO,FLEX,SCRIM` | Roster with top champions |
-| `GET /api/teams/{id}/draft-stats?type=SCRIM&last=10` | Pick/ban stats |
+| `GET /api/teams/{id}/draft-stats?type=SCRIM&last=10&game=1` | Pick/ban stats |
 | `GET /api/players/{id}/champions?sources=SOLO` | One player's champion stats and recent games |
-| `GET/POST /api/drafts`, `GET/PUT/DELETE /api/drafts/{id}` | Drafts |
+| `GET/POST /api/drafts`, `GET/PUT/DELETE /api/drafts/{id}` | Drafts (POST with `newSeries` or `seriesId` for series games) |
+| `GET /api/series/{id}` | A series with its games, whether it's finished, and the next game number |
 | `POST /api/sync`, `/api/sync/teams/{id}`, `/api/sync/players/{id}`, `GET /api/sync/status` | Syncing |
 | `GET /api/settings`, `PUT /api/settings/riot-key` | API key |
 

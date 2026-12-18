@@ -3,6 +3,7 @@ package dk.willnoes.riftscout.service;
 import dk.willnoes.riftscout.model.DraftType;
 import dk.willnoes.riftscout.model.GameSource;
 import dk.willnoes.riftscout.model.Role;
+import dk.willnoes.riftscout.model.SeriesFormat;
 import dk.willnoes.riftscout.model.Side;
 import dk.willnoes.riftscout.riot.RiotClient;
 import dk.willnoes.riftscout.riot.RiotDtos;
@@ -11,6 +12,7 @@ import dk.willnoes.riftscout.stats.TeamDraftStats;
 import dk.willnoes.riftscout.web.ApiDtos.BanInput;
 import dk.willnoes.riftscout.web.ApiDtos.CreateTeamRequest;
 import dk.willnoes.riftscout.web.ApiDtos.DraftRequest;
+import dk.willnoes.riftscout.web.ApiDtos.NewSeries;
 import dk.willnoes.riftscout.web.ApiDtos.PickInput;
 import dk.willnoes.riftscout.web.ApiDtos.PlayerDto;
 import dk.willnoes.riftscout.web.ApiDtos.PlayerRequest;
@@ -114,7 +116,7 @@ class SyncAndStatsIntegrationTest {
                 Side.BLUE, 30, null,
                 List.of(new PickInput(Side.BLUE, 1, Role.MID, "Ahri", mid.id(), 5, 1, 7, 270),
                         new PickInput(Side.RED, 1, Role.MID, "Azir", null, null, null, null, null)),
-                List.of(new BanInput(Side.BLUE, 1, "Yone"), new BanInput(Side.RED, 1, "Kalista"))));
+                List.of(new BanInput(Side.BLUE, 1, "Yone"), new BanInput(Side.RED, 1, "Kalista")), null, null, null));
 
         PlayerStatsResponse all = stats.playerStats(mid.id(), null);
         assertEquals(4, all.games());
@@ -126,7 +128,7 @@ class SyncAndStatsIntegrationTest {
         PlayerStatsResponse soloOnly = stats.playerStats(mid.id(), EnumSet.of(GameSource.SOLO));
         assertEquals(2, soloOnly.games());
 
-        TeamDraftStats themStats = stats.teamDraftStats(them.id(), null, null);
+        TeamDraftStats themStats = stats.teamDraftStats(them.id(), null, null, null);
         assertEquals(1, themStats.games());
         assertEquals(0, themStats.wins());
         assertEquals("Azir", themStats.picks().get(0).champion());
@@ -143,14 +145,14 @@ class SyncAndStatsIntegrationTest {
                 LocalDate.now(), null, DraftType.OFFICIAL, a.id(), null, b.id(), null, Side.RED, null, null,
                 List.of(new PickInput(Side.BLUE, 1, Role.TOP, "Jax", null, null, null, null, null),
                         new PickInput(Side.RED, 1, Role.TOP, "Jax", null, null, null, null, null)),
-                List.of())));
+                List.of(), null, null, null)));
         assertTrue(dup.getMessage().contains("Jax"));
 
         assertThrows(BadRequestException.class, () -> drafts.create(new DraftRequest(
-                LocalDate.now(), null, DraftType.OFFICIAL, a.id(), null, a.id(), null, Side.RED, null, null, List.of(), List.of())));
+                LocalDate.now(), null, DraftType.OFFICIAL, a.id(), null, a.id(), null, Side.RED, null, null, List.of(), List.of(), null, null, null)));
 
         assertThrows(BadRequestException.class, () -> drafts.create(new DraftRequest(
-                LocalDate.now(), null, DraftType.SCRIM, null, null, null, null, Side.RED, null, null, List.of(), List.of())));
+                LocalDate.now(), null, DraftType.SCRIM, null, null, null, null, Side.RED, null, null, List.of(), List.of(), null, null, null)));
     }
 
     @Test
@@ -161,16 +163,59 @@ class SyncAndStatsIntegrationTest {
                 null, "Random EUW team", us.id(), null, Side.RED, null, null,
                 List.of(new PickInput(Side.BLUE, 1, Role.TOP, "Gnar", null, null, null, null, null),
                         new PickInput(Side.RED, 1, Role.TOP, "Jax", null, null, null, null, null)),
-                List.of(new BanInput(Side.BLUE, 1, "Rumble"))));
+                List.of(new BanInput(Side.BLUE, 1, "Rumble")), null, null, null));
 
         assertEquals("Random EUW team", saved.blueTeamName());
         assertEquals(null, saved.blueTeamId());
 
-        TeamDraftStats s = stats.teamDraftStats(us.id(), null, null);
+        TeamDraftStats s = stats.teamDraftStats(us.id(), null, null, null);
         assertEquals(1, s.games());
         assertEquals(1, s.wins());
         assertEquals("Jax", s.picks().get(0).champion());
         assertEquals("Rumble", s.bansAgainst().get(0).champion());
         assertTrue(teams.list().stream().anyMatch(t -> t.id() == us.id() && t.draftCount() == 1));
+    }
+
+    @Test
+    void fearlessSeriesLocksEarlierPicksAndEndsWhenSomeoneWinsTwo() {
+        TeamDetail us = teams.create(new CreateTeamRequest("Fearless Us", true, null));
+        List<PickInput> game1Picks = List.of(
+                new PickInput(Side.BLUE, 1, Role.MID, "Azir", null, null, null, null, null),
+                new PickInput(Side.RED, 1, Role.MID, "Orianna", null, null, null, null, null));
+
+        var game1 = drafts.create(new DraftRequest(LocalDate.of(2026, 12, 19), null, DraftType.SCRIM,
+                us.id(), null, null, null, Side.BLUE, null, null, game1Picks, List.of(),
+                null, new NewSeries(SeriesFormat.BEST_OF, 3, true), null));
+        assertEquals(1, game1.gameNumber());
+        long seriesId = game1.series().id();
+        assertEquals("Bo3 fearless", game1.series().label());
+
+        // Game 2: Orianna was picked by the other team in game 1, still locked (fearless locks for both teams)
+        BadRequestException locked = assertThrows(BadRequestException.class, () -> drafts.create(new DraftRequest(
+                LocalDate.of(2026, 12, 19), null, DraftType.SCRIM, null, null, us.id(), null, Side.RED, null, null,
+                List.of(new PickInput(Side.RED, 1, Role.MID, "Orianna", null, null, null, null, null)), List.of(),
+                seriesId, null, null)));
+        assertTrue(locked.getMessage().contains("game 1"));
+
+        // Bans of locked champions are fine
+        var game2 = drafts.create(new DraftRequest(LocalDate.of(2026, 12, 19), null, DraftType.SCRIM,
+                null, null, us.id(), null, Side.RED, null, null,
+                List.of(new PickInput(Side.RED, 1, Role.MID, "Syndra", null, null, null, null, null)),
+                List.of(new BanInput(Side.BLUE, 1, "Azir")), seriesId, null, null));
+        assertEquals(2, game2.gameNumber());
+
+        var series = drafts.getSeries(seriesId);
+        assertEquals(2, series.drafts().size());
+        assertTrue(series.finished(), "2-0 ends a Bo3");
+
+        // Game-number filter in stats: only game 2 -> Syndra
+        TeamDraftStats onlyGame2 = stats.teamDraftStats(us.id(), null, null, 2);
+        assertEquals(1, onlyGame2.games());
+        assertEquals("Syndra", onlyGame2.picks().get(0).champion());
+
+        // Deleting every game removes the series too
+        drafts.delete(game2.id());
+        drafts.delete(game1.id());
+        assertThrows(NotFoundException.class, () -> drafts.getSeries(seriesId));
     }
 }
