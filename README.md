@@ -4,6 +4,7 @@ A scouting tool for your League of Legends team:
 
 - **Champion pools.** It pulls every tracked player's Ranked Solo/Duo and Flex games from the Riot API and shows the champions they play, with games, win rate, KDA and CS/min. Scrims you enter count too. You can filter by Solo/Duo, Flex and Scrims.
 - **Pick & ban stats.** Enter the drafts from your scrims and from opponents' games you've scouted. For any team, it shows what they pick (overall, first pick and per role), what they ban, what gets banned against them, their blue/red side record, and their most contested champions.
+- **Scrims against random teams.** Set a side to *Enemy (not tracked)*, with an optional name, when you don't want to create a team for the opponent. The draft still counts for your team's stats.
 - **Opponent scouting.** Add an enemy team's Riot IDs to see their solo queue champion pools next to their draft history.
 
 Backend: Spring Boot 3.5 (Java 21) with an H2 file database. Frontend: React + Vite + TypeScript.

@@ -110,7 +110,7 @@ class SyncAndStatsIntegrationTest {
         assertEquals("TestMid#EUW", synced.riotId());
         assertEquals("MASTER", synced.solo().tier());
 
-        drafts.create(new DraftRequest(LocalDate.of(2026, 12, 10), "15.24", DraftType.SCRIM, us.id(), them.id(),
+        drafts.create(new DraftRequest(LocalDate.of(2026, 12, 10), "15.24", DraftType.SCRIM, us.id(), null, them.id(), null,
                 Side.BLUE, 30, null,
                 List.of(new PickInput(Side.BLUE, 1, Role.MID, "Ahri", mid.id(), 5, 1, 7, 270),
                         new PickInput(Side.RED, 1, Role.MID, "Azir", null, null, null, null, null)),
@@ -140,13 +140,37 @@ class SyncAndStatsIntegrationTest {
         TeamDetail b = teams.create(new CreateTeamRequest("Draft B", false, null));
 
         BadRequestException dup = assertThrows(BadRequestException.class, () -> drafts.create(new DraftRequest(
-                LocalDate.now(), null, DraftType.OFFICIAL, a.id(), b.id(), Side.RED, null, null,
+                LocalDate.now(), null, DraftType.OFFICIAL, a.id(), null, b.id(), null, Side.RED, null, null,
                 List.of(new PickInput(Side.BLUE, 1, Role.TOP, "Jax", null, null, null, null, null),
                         new PickInput(Side.RED, 1, Role.TOP, "Jax", null, null, null, null, null)),
                 List.of())));
         assertTrue(dup.getMessage().contains("Jax"));
 
         assertThrows(BadRequestException.class, () -> drafts.create(new DraftRequest(
-                LocalDate.now(), null, DraftType.OFFICIAL, a.id(), a.id(), Side.RED, null, null, List.of(), List.of())));
+                LocalDate.now(), null, DraftType.OFFICIAL, a.id(), null, a.id(), null, Side.RED, null, null, List.of(), List.of())));
+
+        assertThrows(BadRequestException.class, () -> drafts.create(new DraftRequest(
+                LocalDate.now(), null, DraftType.SCRIM, null, null, null, null, Side.RED, null, null, List.of(), List.of())));
+    }
+
+    @Test
+    void draftAgainstAnUntrackedEnemyCountsForOurTeamOnly() {
+        TeamDetail us = teams.create(new CreateTeamRequest("Enemy Test Us", true, null));
+
+        var saved = drafts.create(new DraftRequest(LocalDate.of(2026, 12, 18), null, DraftType.SCRIM,
+                null, "Random EUW team", us.id(), null, Side.RED, null, null,
+                List.of(new PickInput(Side.BLUE, 1, Role.TOP, "Gnar", null, null, null, null, null),
+                        new PickInput(Side.RED, 1, Role.TOP, "Jax", null, null, null, null, null)),
+                List.of(new BanInput(Side.BLUE, 1, "Rumble"))));
+
+        assertEquals("Random EUW team", saved.blueTeamName());
+        assertEquals(null, saved.blueTeamId());
+
+        TeamDraftStats s = stats.teamDraftStats(us.id(), null, null);
+        assertEquals(1, s.games());
+        assertEquals(1, s.wins());
+        assertEquals("Jax", s.picks().get(0).champion());
+        assertEquals("Rumble", s.bansAgainst().get(0).champion());
+        assertTrue(teams.list().stream().anyMatch(t -> t.id() == us.id() && t.draftCount() == 1));
     }
 }

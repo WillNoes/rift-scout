@@ -66,11 +66,16 @@ public class DraftService {
     }
 
     private void apply(Draft d, DraftRequest req) {
-        if (req.blueTeamId().equals(req.redTeamId())) {
+        if (req.blueTeamId() == null && req.redTeamId() == null) {
+            throw new BadRequestException("Pick a team for at least one side");
+        }
+        if (req.blueTeamId() != null && req.blueTeamId().equals(req.redTeamId())) {
             throw new BadRequestException("Blue and red side must be different teams");
         }
-        Team blue = teams.findById(req.blueTeamId()).orElseThrow(() -> new NotFoundException("Blue team not found"));
-        Team red = teams.findById(req.redTeamId()).orElseThrow(() -> new NotFoundException("Red team not found"));
+        Team blue = req.blueTeamId() == null ? null
+                : teams.findById(req.blueTeamId()).orElseThrow(() -> new NotFoundException("Blue team not found"));
+        Team red = req.redTeamId() == null ? null
+                : teams.findById(req.redTeamId()).orElseThrow(() -> new NotFoundException("Red team not found"));
 
         validate(req);
 
@@ -79,6 +84,8 @@ public class DraftService {
         d.setType(req.type());
         d.setBlueTeam(blue);
         d.setRedTeam(red);
+        d.setBlueLabel(blue == null ? blankToNull(req.blueLabel()) : null);
+        d.setRedLabel(red == null ? blankToNull(req.redLabel()) : null);
         d.setWinner(req.winner());
         d.setDurationMin(req.durationMin());
         d.setNotes(blankToNull(req.notes()));
@@ -90,8 +97,8 @@ public class DraftService {
                 player = players.findById(p.playerId())
                         .orElseThrow(() -> new NotFoundException("Player " + p.playerId() + " not found"));
                 Team sideTeam = p.side() == Side.BLUE ? blue : red;
-                if (!player.getTeam().getId().equals(sideTeam.getId())) {
-                    throw new BadRequestException(player.riotId() + " is not on " + sideTeam.getName());
+                if (sideTeam == null || !player.getTeam().getId().equals(sideTeam.getId())) {
+                    throw new BadRequestException(player.riotId() + " is not on the " + p.side().name().toLowerCase() + " side's team");
                 }
             }
             picks.add(new DraftPick(p.side(), p.order(), p.role(), p.champion().trim(), player,

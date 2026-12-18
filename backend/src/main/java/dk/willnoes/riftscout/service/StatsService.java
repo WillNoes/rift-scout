@@ -81,7 +81,7 @@ public class StatsService {
         Set<GameSource> sources = normalize(requested);
         Team t = teamService.find(teamId);
         List<RosterEntry> roster = new ArrayList<>();
-        for (Player p : t.getPlayers()) {
+        for (Player p : t.getPlayersInRoleOrder()) {
             List<ChampionGame> games = gamesOf(p, sources).stream().map(Played::game).toList();
             List<ChampionStats> champs = ChampionStatsCalculator.aggregate(games, sources);
             roster.add(new RosterEntry(Mapper.player(p, matches.countByPlayerId(p.getId())), games.size(),
@@ -126,12 +126,12 @@ public class StatsService {
                 Draft d = pick.getDraft();
                 boolean win = d.getWinner() == pick.getSide();
                 Integer duration = d.getDurationMin() == null ? null : d.getDurationMin() * 60;
-                Team opponent = pick.getSide() == Side.BLUE ? d.getRedTeam() : d.getBlueTeam();
+                String opponent = d.displayName(pick.getSide().opposite());
                 ChampionGame g = new ChampionGame(pick.getChampion(), GameSource.SCRIM, win,
                         pick.getKills(), pick.getDeaths(), pick.getAssists(), pick.getCs(), duration);
                 RecentGame r = new RecentGame(GameSource.SCRIM, null, d.getPlayedAt(), pick.getChampion(),
                         pick.getRole(), win, pick.getKills(), pick.getDeaths(), pick.getAssists(), pick.getCs(),
-                        duration, d.getId(), opponent.getName());
+                        duration, d.getId(), opponent);
                 // Scrims only have a date; put them at noon UTC so they sort among same-day ranked games
                 out.add(new Played(g, d.getPlayedAt().atTime(LocalTime.NOON).toInstant(ZoneOffset.UTC), r));
             }

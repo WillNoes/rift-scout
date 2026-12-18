@@ -68,8 +68,10 @@ public final class ApiDtos {
 
     // ---- drafts ----
 
+    /** blueTeamId/redTeamId are null for an untracked enemy; the name is then the label or "Enemy". */
     public record DraftDto(long id, LocalDate playedAt, String patch, DraftType type,
-                           long blueTeamId, String blueTeamName, long redTeamId, String redTeamName,
+                           Long blueTeamId, String blueTeamName, String blueLabel,
+                           Long redTeamId, String redTeamName, String redLabel,
                            Side winner, Integer durationMin, String notes, List<PickDto> picks, List<BanDto> bans) {
     }
 
@@ -84,8 +86,10 @@ public final class ApiDtos {
             @NotNull LocalDate playedAt,
             @Size(max = 20) String patch,
             @NotNull DraftType type,
-            @NotNull Long blueTeamId,
-            @NotNull Long redTeamId,
+            Long blueTeamId,                 // null = untracked enemy (needs the other side to be a team)
+            @Size(max = 60) String blueLabel,
+            Long redTeamId,
+            @Size(max = 60) String redLabel,
             Side winner,
             @Min(1) @Max(120) Integer durationMin,
             @Size(max = 2000) String notes,

@@ -335,7 +335,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); outline: 
 .board-side { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem; display: grid; gap: 1rem; align-content: start; }
 .board-side.blue { background: linear-gradient(180deg, rgb(79 143 255 / 0.12), var(--panel) 40%); border-top: 3px solid var(--blue); }
 .board-side.red { background: linear-gradient(180deg, rgb(255 95 85 / 0.10), var(--panel) 40%); border-top: 3px solid var(--red); }
+.side-head { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; }
+.side-head .field { flex: 1; min-width: 11rem; }
 .side-team > span { font: italic 700 1.6rem/1 var(--display); }
+.swap-btn { align-self: flex-end; }
+.picks.no-players .pick-row { grid-template-columns: 2.3rem minmax(0, 1.6fr) minmax(0, 1fr); }
 .board-side.blue .side-team > span { color: #a9c7ff; }
 .board-side.red .side-team > span { color: #ffb2ab; }
 .bans { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; }

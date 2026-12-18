@@ -42,7 +42,8 @@ export interface Pick {
 export interface Ban { side: Side; order: number; champion: string }
 export interface Draft {
   id: number; playedAt: string; patch: string | null; type: DraftType
-  blueTeamId: number; blueTeamName: string; redTeamId: number; redTeamName: string
+  blueTeamId: number | null; blueTeamName: string; blueLabel: string | null
+  redTeamId: number | null; redTeamName: string; redLabel: string | null
   winner: Side | null; durationMin: number | null; notes: string | null; picks: Pick[]; bans: Ban[]
 }
 export type DraftInput = Omit<Draft, 'id' | 'blueTeamName' | 'redTeamName' | 'picks'> & {

@@ -4,35 +4,39 @@ import { api } from '../api'
 import { patchFromVersion, useChampions } from '../champions'
 import { ChampionPicker } from '../components/ChampionPicker'
 import { useLoad } from '../hooks'
-import { ROLE_LABEL, ROLES, type Draft, type DraftInput, type DraftType, type Player, type Role, type Side } from '../types'
+import { ROLE_LABEL, ROLES, type Draft, type DraftInput, type DraftType, type Player, type Pick as DraftPick, type Role, type Side } from '../types'
+
+/** 'enemy' = a team you don't track (random scrim opponent). */
+type SideTeam = number | 'enemy'
 
 interface Slot {
   champion: string
   role: Role | ''
   playerId: number | ''
-  kills: string
-  deaths: string
-  assists: string
-  cs: string
+  // Not editable any more, but kept so editing an older draft doesn't wipe numbers it already has
+  extra: Pick<DraftPick, 'kills' | 'deaths' | 'assists' | 'cs'>
 }
-interface SideState { teamId: number | ''; bans: string[]; picks: Slot[] }
+interface SideState { teamId: SideTeam; label: string; bans: string[]; picks: Slot[] }
 
-const emptySlot = (i: number): Slot => ({ champion: '', role: ROLES[i], playerId: '', kills: '', deaths: '', assists: '', cs: '' })
-const emptySide = (teamId: number | ''): SideState => ({ teamId, bans: ['', '', '', '', ''], picks: [0, 1, 2, 3, 4].map(emptySlot) })
+const NO_EXTRA = { kills: null, deaths: null, assists: null, cs: null }
+const emptySlot = (i: number): Slot => ({ champion: '', role: ROLES[i], playerId: '', extra: NO_EXTRA })
+const emptySide = (teamId: SideTeam): SideState => ({
+  teamId, label: '', bans: ['', '', '', '', ''], picks: [0, 1, 2, 3, 4].map(emptySlot),
+})
 const today = () => {
   const d = new Date() // local date, not UTC, so a scrim at 00:30 gets the right day
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const toNum = (s: string) => (s.trim() === '' ? null : Math.max(0, Math.round(Number(s))))
 
 function fromDraft(d: Draft, side: Side): SideState {
-  const st = emptySide(side === 'BLUE' ? d.blueTeamId : d.redTeamId)
+  const teamId = side === 'BLUE' ? d.blueTeamId : d.redTeamId
+  const st = emptySide(teamId ?? 'enemy')
+  st.label = (side === 'BLUE' ? d.blueLabel : d.redLabel) ?? ''
   for (const b of d.bans.filter(b => b.side === side)) st.bans[b.order - 1] = b.champion
   for (const p of d.picks.filter(p => p.side === side)) {
     st.picks[p.order - 1] = {
       champion: p.champion, role: p.role ?? '', playerId: p.playerId ?? '',
-      kills: p.kills?.toString() ?? '', deaths: p.deaths?.toString() ?? '',
-      assists: p.assists?.toString() ?? '', cs: p.cs?.toString() ?? '',
+      extra: { kills: p.kills, deaths: p.deaths, assists: p.assists, cs: p.cs },
     }
   }
   return st
@@ -49,12 +53,12 @@ export default function DraftEditorPage() {
   const [playedAt, setPlayedAt] = useState(today())
   const [patch, setPatch] = useState('')
   const [type, setType] = useState<DraftType>('SCRIM')
-  const [duration, setDuration] = useState('')
+  const [duration, setDuration] = useState<number | null>(null) // kept from older drafts, no longer edited
   const [winner, setWinner] = useState<Side | null>(null)
   const [notes, setNotes] = useState('')
-  const [blue, setBlue] = useState<SideState>(emptySide(''))
-  const [red, setRed] = useState<SideState>(emptySide(''))
-  const [showStats, setShowStats] = useState(false)
+  const [blue, setBlue] = useState<SideState>(emptySide('enemy'))
+  const [red, setRed] = useState<SideState>(emptySide('enemy'))
+  const [defaultsSet, setDefaultsSet] = useState(editingId !== null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(editingId === null)
@@ -64,29 +68,28 @@ export default function DraftEditorPage() {
     if (editingId === null) return
     api.draft(editingId).then(d => {
       setPlayedAt(d.playedAt); setPatch(d.patch ?? ''); setType(d.type)
-      setDuration(d.durationMin?.toString() ?? ''); setWinner(d.winner); setNotes(d.notes ?? '')
+      setDuration(d.durationMin); setWinner(d.winner); setNotes(d.notes ?? '')
       setBlue(fromDraft(d, 'BLUE')); setRed(fromDraft(d, 'RED'))
-      setShowStats(d.picks.some(p => p.kills != null || p.cs != null))
       setLoaded(true)
     }).catch(e => setError((e as Error).message))
   }, [editingId])
 
-  // New draft: your team on blue, the opponent from ?team= on red
+  // New draft: your team on blue; red is the opponent from ?team=, otherwise just "enemy"
   useEffect(() => {
-    if (editingId !== null || !teams) return
+    if (defaultsSet || !teams) return
     const ours = teams.find(t => t.ours)
     const fromQuery = Number(search.get('team')) || null
-    const opponent = fromQuery && fromQuery !== ours?.id ? fromQuery : ''
-    setBlue(s => (s.teamId === '' ? { ...s, teamId: ours?.id ?? '' } : s))
-    setRed(s => (s.teamId === '' ? { ...s, teamId: opponent } : s))
-  }, [teams, editingId, search])
+    setBlue(s => ({ ...s, teamId: ours?.id ?? 'enemy' }))
+    setRed(s => ({ ...s, teamId: fromQuery && fromQuery !== ours?.id ? fromQuery : 'enemy' }))
+    setDefaultsSet(true)
+  }, [teams, defaultsSet, search])
 
   useEffect(() => {
     if (editingId === null && !patch && champs.version) setPatch(patchFromVersion(champs.version))
   }, [champs.version, editingId, patch])
 
-  const { data: blueTeam } = useLoad(() => (blue.teamId ? api.team(blue.teamId) : Promise.resolve(null)), [blue.teamId])
-  const { data: redTeam } = useLoad(() => (red.teamId ? api.team(red.teamId) : Promise.resolve(null)), [red.teamId])
+  const { data: blueTeam } = useLoad(() => (blue.teamId !== 'enemy' ? api.team(blue.teamId) : Promise.resolve(null)), [blue.teamId])
+  const { data: redTeam } = useLoad(() => (red.teamId !== 'enemy' ? api.team(red.teamId) : Promise.resolve(null)), [red.teamId])
 
   // Fill in players by role when a roster loads (new drafts only, empty slots only)
   useEffect(() => { if (editingId === null && blueTeam) setBlue(s => autoAssign(s, blueTeam.players)) }, [blueTeam, editingId])
@@ -101,20 +104,35 @@ export default function DraftEditorPage() {
     return set
   }, [blue, red])
 
+  const sideName = (s: SideState) =>
+    s.teamId === 'enemy' ? (s.label.trim() || 'Enemy') : (teams?.find(t => t.id === s.teamId)?.name ?? '')
+
+  const swapSides = () => {
+    const b = blue
+    setBlue(red)
+    setRed(b)
+    setWinner(w => (w === 'BLUE' ? 'RED' : w === 'RED' ? 'BLUE' : null))
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
-    if (!blue.teamId || !red.teamId) { setError('Choose a team for both sides.'); return }
+    if (blue.teamId === 'enemy' && red.teamId === 'enemy') { setError('At least one side has to be one of your teams.'); return }
     if (blue.teamId === red.teamId) { setError('Blue and red side must be different teams.'); return }
+    const sideInput = (s: SideState) => ({
+      teamId: s.teamId === 'enemy' ? null : s.teamId,
+      label: s.teamId === 'enemy' ? (s.label.trim() || null) : null,
+    })
+    const b = sideInput(blue), r = sideInput(red)
     const input: DraftInput = {
-      playedAt, patch: patch || null, type, blueTeamId: blue.teamId, redTeamId: red.teamId, winner,
-      durationMin: duration ? Number(duration) : null, notes: notes || null,
+      playedAt, patch: patch || null, type,
+      blueTeamId: b.teamId, blueLabel: b.label, redTeamId: r.teamId, redLabel: r.label,
+      winner, durationMin: duration, notes: notes || null,
       picks: (['BLUE', 'RED'] as Side[]).flatMap(side => (side === 'BLUE' ? blue : red).picks
         .map((p, i) => ({ p, i }))
         .filter(({ p }) => p.champion)
         .map(({ p, i }) => ({
-          side, order: i + 1, role: p.role || null, champion: p.champion, playerId: p.playerId || null,
-          kills: toNum(p.kills), deaths: toNum(p.deaths), assists: toNum(p.assists), cs: toNum(p.cs),
+          side, order: i + 1, role: p.role || null, champion: p.champion, playerId: p.playerId || null, ...p.extra,
         }))),
       bans: (['BLUE', 'RED'] as Side[]).flatMap(side => (side === 'BLUE' ? blue : red).bans
         .map((champion, i) => ({ side, order: i + 1, champion }))
@@ -124,7 +142,7 @@ export default function DraftEditorPage() {
     try {
       if (editingId) await api.updateDraft(editingId, input)
       else await api.createDraft(input)
-      navigate(`/drafts`)
+      navigate('/drafts')
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -138,8 +156,6 @@ export default function DraftEditorPage() {
   }
 
   if (!loaded) return error ? <p className="error-box">{error}</p> : <p className="loading">Loading…</p>
-
-  const teamName = (id: number | '') => teams?.find(t => t.id === id)?.name ?? (id ? '' : 'Choose team')
 
   return (
     <form className="page draft-editor" onSubmit={submit}>
@@ -163,9 +179,7 @@ export default function DraftEditorPage() {
         <label className="field"><span>Patch</span>
           <input value={patch} onChange={e => setPatch(e.target.value)} placeholder="15.24" maxLength={20} size={8} />
         </label>
-        <label className="field"><span>Length (min)</span>
-          <input type="number" min={1} max={120} value={duration} onChange={e => setDuration(e.target.value)} size={5} />
-        </label>
+        <button type="button" className="btn ghost swap-btn" onClick={swapSides}>Swap sides</button>
       </div>
 
       <div className="board">
@@ -174,16 +188,29 @@ export default function DraftEditorPage() {
           const set = side === 'BLUE' ? setBlue : setRed
           const roster = (side === 'BLUE' ? blueTeam : redTeam)?.players ?? []
           const label = side === 'BLUE' ? 'Blue' : 'Red'
+          const isEnemy = st.teamId === 'enemy'
           return (
             <section key={side} className={`board-side ${side.toLowerCase()}`} aria-label={`${label} side`}>
-              <label className="field side-team">
-                <span>{label} side</span>
-                <select value={st.teamId} required
-                        onChange={e => set({ ...emptySideKeep(st), teamId: e.target.value ? Number(e.target.value) : '' })}>
-                  <option value="">Choose team</option>
-                  {teams?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </label>
+              <div className="side-head">
+                <label className="field side-team">
+                  <span>{label} side</span>
+                  <select value={String(st.teamId)}
+                          onChange={e => {
+                            const v = e.target.value
+                            set(s => ({ ...s, teamId: v === 'enemy' ? 'enemy' : Number(v), picks: s.picks.map(p => ({ ...p, playerId: '' })) }))
+                          }}>
+                    <option value="enemy">Enemy (not tracked)</option>
+                    {teams?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </label>
+                {isEnemy && (
+                  <label className="field enemy-name">
+                    <span>Name (optional)</span>
+                    <input value={st.label} maxLength={60} placeholder="e.g. Random EUW team"
+                           onChange={e => set(s => ({ ...s, label: e.target.value }))} />
+                  </label>
+                )}
+              </div>
 
               <div className="bans" role="group" aria-label={`${label} bans`}>
                 {st.bans.map((b, i) => (
@@ -192,7 +219,7 @@ export default function DraftEditorPage() {
                 ))}
               </div>
 
-              <ol className="picks">
+              <ol className={'picks' + (isEnemy ? ' no-players' : '')}>
                 {st.picks.map((p, i) => {
                   const update = (patchSlot: Partial<Slot>) =>
                     set(s => ({ ...s, picks: s.picks.map((x, j) => (j === i ? { ...x, ...patchSlot } : x)) }))
@@ -211,21 +238,14 @@ export default function DraftEditorPage() {
                         <option value="">Role</option>
                         {ROLES.map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                       </select>
-                      <select aria-label={`${label} pick ${i + 1} player`} value={p.playerId}
-                              onChange={e => update({ playerId: e.target.value ? Number(e.target.value) : '' })}>
-                        <option value="">{roster.length ? 'Player' : 'No roster'}</option>
-                        {roster.map(pl => (
-                          <option key={pl.id} value={pl.id} disabled={usedPlayers.has(pl.id)}>{pl.gameName}</option>
-                        ))}
-                      </select>
-                      {showStats && (
-                        <span className="pick-stats">
-                          {(['kills', 'deaths', 'assists', 'cs'] as const).map(k => (
-                            <input key={k} type="number" min={0} inputMode="numeric" aria-label={`${label} pick ${i + 1} ${k}`}
-                                   placeholder={k === 'cs' ? 'CS' : k[0].toUpperCase()} value={p[k]}
-                                   onChange={e => update({ [k]: e.target.value } as Partial<Slot>)} />
+                      {!isEnemy && (
+                        <select aria-label={`${label} pick ${i + 1} player`} value={p.playerId}
+                                onChange={e => update({ playerId: e.target.value ? Number(e.target.value) : '' })}>
+                          <option value="">{roster.length ? 'Player' : 'No roster'}</option>
+                          {roster.map(pl => (
+                            <option key={pl.id} value={pl.id} disabled={usedPlayers.has(pl.id)}>{pl.gameName}</option>
                           ))}
-                        </span>
+                        </select>
                       )}
                     </li>
                   )
@@ -236,18 +256,13 @@ export default function DraftEditorPage() {
         })}
       </div>
 
-      <label className="check">
-        <input type="checkbox" checked={showStats} onChange={e => setShowStats(e.target.checked)} />
-        Add K/D/A and CS for each pick (used in players’ champion stats)
-      </label>
-
       <fieldset className="winner">
         <legend>Result</legend>
-        <button type="button" className={'win-btn blue'} aria-pressed={winner === 'BLUE'} onClick={() => setWinner('BLUE')}>
-          {teamName(blue.teamId) || 'Blue'} won
+        <button type="button" className="win-btn blue" aria-pressed={winner === 'BLUE'} onClick={() => setWinner('BLUE')}>
+          {sideName(blue) || 'Blue'} won
         </button>
-        <button type="button" className={'win-btn red'} aria-pressed={winner === 'RED'} onClick={() => setWinner('RED')}>
-          {teamName(red.teamId) || 'Red'} won
+        <button type="button" className="win-btn red" aria-pressed={winner === 'RED'} onClick={() => setWinner('RED')}>
+          {sideName(red) || 'Red'} won
         </button>
         {winner && <button type="button" className="btn ghost small" onClick={() => setWinner(null)}>Clear result</button>}
       </fieldset>
@@ -265,11 +280,6 @@ export default function DraftEditorPage() {
       </div>
     </form>
   )
-}
-
-/** Changing a side's team: keep champions and roles, drop player links (they belonged to the old team). */
-function emptySideKeep(s: SideState): SideState {
-  return { ...s, picks: s.picks.map(p => ({ ...p, playerId: '' })) }
 }
 
 function autoAssign(s: SideState, roster: Player[]): SideState {

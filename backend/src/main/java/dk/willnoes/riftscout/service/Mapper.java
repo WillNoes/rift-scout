@@ -3,6 +3,7 @@ package dk.willnoes.riftscout.service;
 import dk.willnoes.riftscout.domain.Draft;
 import dk.willnoes.riftscout.domain.Player;
 import dk.willnoes.riftscout.domain.Team;
+import dk.willnoes.riftscout.model.Side;
 import dk.willnoes.riftscout.stats.DraftRecord;
 import dk.willnoes.riftscout.web.ApiDtos.BanDto;
 import dk.willnoes.riftscout.web.ApiDtos.DraftDto;
@@ -39,14 +40,15 @@ final class Mapper {
                 .map(b -> new BanDto(b.getSide(), b.getBanOrder(), b.getChampion()))
                 .toList();
         return new DraftDto(d.getId(), d.getPlayedAt(), d.getPatch(), d.getType(),
-                d.getBlueTeam().getId(), d.getBlueTeam().getName(),
-                d.getRedTeam().getId(), d.getRedTeam().getName(),
+                d.getBlueTeam() == null ? null : d.getBlueTeam().getId(), d.displayName(Side.BLUE), d.getBlueLabel(),
+                d.getRedTeam() == null ? null : d.getRedTeam().getId(), d.displayName(Side.RED), d.getRedLabel(),
                 d.getWinner(), d.getDurationMin(), d.getNotes(), picks, bans);
     }
 
     static DraftRecord record(Draft d) {
         return new DraftRecord(d.getId(), d.getPlayedAt(), d.getType(),
-                d.getBlueTeam().getId(), d.getRedTeam().getId(), d.getWinner(),
+                d.getBlueTeam() == null ? null : d.getBlueTeam().getId(),
+                d.getRedTeam() == null ? null : d.getRedTeam().getId(), d.getWinner(),
                 d.getPicks().stream()
                         .map(p -> new DraftRecord.Pick(p.getSide(), p.getPickOrder(), p.getRole(), p.getChampion()))
                         .toList(),

@@ -37,13 +37,17 @@ public class Draft {
     @Column(nullable = false)
     private DraftType type;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    /** Null = a team you don't track (random scrim opponent); then blueLabel can name it. */
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "blue_team_id")
     private Team blueTeam;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "red_team_id")
     private Team redTeam;
+
+    private String blueLabel;
+    private String redLabel;
 
     @Enumerated(EnumType.STRING)
     private Side winner;
@@ -92,6 +96,19 @@ public class Draft {
     public void setBlueTeam(Team blueTeam) { this.blueTeam = blueTeam; }
     public Team getRedTeam() { return redTeam; }
     public void setRedTeam(Team redTeam) { this.redTeam = redTeam; }
+    public String getBlueLabel() { return blueLabel; }
+    public void setBlueLabel(String blueLabel) { this.blueLabel = blueLabel; }
+    public String getRedLabel() { return redLabel; }
+    public void setRedLabel(String redLabel) { this.redLabel = redLabel; }
+
+    /** Team name, else the label, else "Enemy". */
+    public String displayName(Side side) {
+        Team t = side == Side.BLUE ? blueTeam : redTeam;
+        String label = side == Side.BLUE ? blueLabel : redLabel;
+        if (t != null) return t.getName();
+        return label == null || label.isBlank() ? "Enemy" : label;
+    }
+
     public Side getWinner() { return winner; }
     public void setWinner(Side winner) { this.winner = winner; }
     public Integer getDurationMin() { return durationMin; }

@@ -164,7 +164,7 @@ public class TeamService {
     }
 
     TeamDetail detail(Team t) {
-        List<PlayerDto> ps = t.getPlayers().stream()
+        List<PlayerDto> ps = t.getPlayersInRoleOrder().stream()
                 .map(p -> Mapper.player(p, p.getId() == null ? 0 : matches.countByPlayerId(p.getId())))
                 .toList();
         return new TeamDetail(t.getId(), t.getName(), t.isOurs(), t.getNotes(), ps);

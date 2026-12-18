@@ -12,8 +12,8 @@ public record DraftRecord(
         long id,
         LocalDate playedAt,
         DraftType type,
-        long blueTeamId,
-        long redTeamId,
+        Long blueTeamId,   // null = untracked enemy
+        Long redTeamId,
         Side winner,
         List<Pick> picks,
         List<Ban> bans
@@ -25,8 +25,8 @@ public record DraftRecord(
     }
 
     public Side sideOf(long teamId) {
-        if (blueTeamId == teamId) return Side.BLUE;
-        if (redTeamId == teamId) return Side.RED;
+        if (blueTeamId != null && blueTeamId == teamId) return Side.BLUE;
+        if (redTeamId != null && redTeamId == teamId) return Side.RED;
         return null;
     }
 }

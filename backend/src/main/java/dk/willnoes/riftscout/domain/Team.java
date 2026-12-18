@@ -10,6 +10,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Entity
@@ -29,7 +30,7 @@ public class Team {
     private String notes;
 
     @OneToMany(mappedBy = "team", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderBy("role ASC, id ASC")
+    @OrderBy("id ASC") // role order (Top..Support) is applied in code; the enum is stored as text
     private List<Player> players = new ArrayList<>();
 
     protected Team() {
@@ -53,4 +54,12 @@ public class Team {
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
     public List<Player> getPlayers() { return players; }
+
+    /** Players lined up Top, Jungle, Mid, Bot, Support; players without a role last. */
+    public List<Player> getPlayersInRoleOrder() {
+        List<Player> sorted = new ArrayList<>(players);
+        sorted.sort(Comparator.comparingInt((Player p) -> p.getRole() == null ? Integer.MAX_VALUE : p.getRole().ordinal())
+                .thenComparing(Player::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+        return sorted;
+    }
 }
