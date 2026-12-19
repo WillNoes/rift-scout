@@ -154,7 +154,7 @@ export default function DraftEditorPage() {
     })
     const b = sideInput(blue), r = sideInput(red)
     let newSeries: NewSeries | null = null
-    if (editingId === null && !series && formatChoice !== 'single') {
+    if (!series && formatChoice !== 'single') {
       const [format, games] = formatChoice.split(':')
       newSeries = { format: format as SeriesFormat, games: Number(games), fearless }
     }
@@ -219,7 +219,7 @@ export default function DraftEditorPage() {
         <label className="field"><span>Patch</span>
           <input value={patch} onChange={e => setPatch(e.target.value)} placeholder="15.24" maxLength={20} size={8} />
         </label>
-        {editingId === null && !series && (
+        {!series && (
           <>
             <label className="field"><span>Format</span>
               <select value={formatChoice} onChange={e => setFormatChoice(e.target.value)}>

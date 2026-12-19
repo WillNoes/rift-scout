@@ -1,0 +1,34 @@
+{
+  "team": "Ragnarok",
+  "enemy": "E4UL",
+  "series": { "format": "FIXED", "games": 3, "fearless": true },
+  "firstGame": "latest",
+  "games": [
+    {
+      "game": 2,
+      "us": "RED",
+      "winner": "us",
+      "blue": {
+        "picks": [["Yunara", "BOT"], ["Lulu", "SUPPORT"], ["Vi", "JUNGLE"], ["Xerath", "MID"], ["Ornn", "TOP"]],
+        "bans": ["Kennen", "Naafiri", "LeBlanc", "Akali", "Galio"]
+      },
+      "red": {
+        "picks": [["Corki", "BOT"], ["Trundle", "SUPPORT"], ["Qiyana", "JUNGLE"], ["Twisted Fate", "MID"], ["Shen", "TOP"]],
+        "bans": ["Evelynn", "Taliyah", "Orianna", "Anivia", "Ahri"]
+      }
+    },
+    {
+      "game": 3,
+      "us": "BLUE",
+      "winner": "us",
+      "blue": {
+        "picks": [["Kindred", "JUNGLE"], ["Kalista", "BOT"], ["Renata Glasc", "SUPPORT"], ["Sylas", "MID"], ["K'Sante", "TOP"]],
+        "bans": ["Evelynn", "Taliyah", "Orianna", "Kayle", "Anivia"]
+      },
+      "red": {
+        "picks": [["Elise", "JUNGLE"], ["Ashe", "BOT"], ["Seraphine", "SUPPORT"], ["Ahri", "MID"], ["Nasus", "TOP"]],
+        "bans": ["Kennen", "Naafiri", "LeBlanc", "Akali", "Galio"]
+      }
+    }
+  ]
+}

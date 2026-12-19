@@ -15,6 +15,7 @@ import dk.willnoes.riftscout.repo.TeamRepository;
 import dk.willnoes.riftscout.web.ApiDtos.BanInput;
 import dk.willnoes.riftscout.web.ApiDtos.DraftDto;
 import dk.willnoes.riftscout.web.ApiDtos.DraftRequest;
+import dk.willnoes.riftscout.web.ApiDtos.NewSeries;
 import dk.willnoes.riftscout.web.ApiDtos.PickInput;
 import dk.willnoes.riftscout.web.ApiDtos.SeriesDto;
 import dk.willnoes.riftscout.stats.SeriesRules;
@@ -82,16 +83,26 @@ public class DraftService {
             }
             d.setSeries(s);
             d.setGameNumber(n);
-        } else if (req.newSeries() != null && !(req.newSeries().format() == SeriesFormat.BEST_OF && req.newSeries().games() <= 1)) {
-            Series s = seriesRepo.save(new Series(req.newSeries().format(), req.newSeries().games(), req.newSeries().fearless()));
-            d.setSeries(s);
-            d.setGameNumber(1);
+        } else {
+            startSeries(d, req);
         }
+    }
+
+    /** If the request asks for a new series (more than one game), make this draft its game 1. */
+    private void startSeries(Draft d, DraftRequest req) {
+        NewSeries ns = req.newSeries();
+        if (ns == null || (ns.format() == SeriesFormat.BEST_OF && ns.games() <= 1)) return;
+        Series s = seriesRepo.save(new Series(ns.format(), ns.games(), ns.fearless()));
+        d.setSeries(s);
+        d.setGameNumber(1);
+        if (d.getId() != null) s.getDrafts().add(d);
     }
 
     @Transactional
     public DraftDto update(long id, DraftRequest req) {
         Draft d = find(id);
+        // A single game saved earlier can be turned into game 1 of a new series
+        if (d.getSeries() == null) startSeries(d, req);
         apply(d, req);
         return Mapper.draft(d);
     }

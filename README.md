@@ -67,6 +67,17 @@ Everything is then served on port 8090. **Set `TEAM_PASSWORD` before putting the
 
 The database is the file `backend/data/riftscout.mv.db`. Back up that file to back up everything. For Postgres, see the commented lines in `application.properties`.
 
+## Importing drafts from a file
+
+Typing every pick and ban is slow, so `scripts/import-drafts.mjs` adds the games of a series from a small JSON file (see `scripts/drafts/` for an example and the top of the script for the format):
+
+```bash
+node scripts/import-drafts.mjs scripts/drafts/2026-12-ragnarok-vs-e4ul.json --dry-run   # check first
+node scripts/import-drafts.mjs scripts/drafts/2026-12-ragnarok-vs-e4ul.json             # save
+```
+
+With `"firstGame": "latest"`, your team's most recently saved draft becomes game 1 (it's turned into a series if it isn't one yet). Your picks are linked to your players by role. Running it twice doesn't duplicate anything.
+
 ## Configuration
 
 `backend/src/main/resources/application.properties`:
